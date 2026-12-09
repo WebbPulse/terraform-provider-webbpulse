@@ -135,7 +135,7 @@ func (d *workspaceDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 			"plan_assume_role_arns": schema.SetAttribute{
 				Computed:            true,
 				ElementType:         types.StringType,
-				MarkdownDescription: "Exact IAM role ARNs a plan session may assume beside its read only access.",
+				MarkdownDescription: "IAM role ARNs a plan session may assume beside its read only access, where the account may be the wildcard `*`, bounded to the organization server side.",
 			},
 			"plan_secret_arns": schema.SetAttribute{
 				Computed:            true,

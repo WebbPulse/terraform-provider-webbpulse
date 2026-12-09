@@ -20,11 +20,14 @@ const (
 	planAssumeRoleARNsMax         = 25
 	planAssumeRoleARNMaxLength    = 120
 	planAssumeRoleARNPatternValue = `^arn:aws:iam::[0-9]{12}:role/[A-Za-z0-9+=,.@_/-]+$`
+	planReaderRoleARNPatternValue = `^arn:aws:iam::([0-9]{12}|\*):role/[A-Za-z0-9+=,.@_/-]+$`
 	planRoleARNMinLength          = 20
 	planRoleARNMaxLength          = 140
 )
 
 var planAssumeRoleARNPattern = regexp.MustCompile(planAssumeRoleARNPatternValue)
+
+var planReaderRoleARNPattern = regexp.MustCompile(planReaderRoleARNPatternValue)
 
 var planSecretARNPattern = regexp.MustCompile(planSecretARNPatternValue)
 
@@ -57,16 +60,18 @@ func planRoleARNValidators() []validator.String {
 }
 
 // planAssumeRoleARNsValidators mirror the API's limits on plan_assume_role_arns:
-// at most 25 exact IAM role ARNs of up to 120 characters, no wildcards. The API's
-// session policy size check is the real limit.
+// at most 25 IAM role ARNs of up to 120 characters. The account may be the
+// single wildcard `*`, which the API bounds to the organization with an
+// aws:ResourceOrgID condition; the role name and path take no wildcards. The
+// API's session policy size check is the real limit.
 func planAssumeRoleARNsValidators() []validator.Set {
 	return []validator.Set{
 		setvalidator.SizeAtMost(planAssumeRoleARNsMax),
 		setvalidator.ValueStringsAre(
 			stringvalidator.LengthAtMost(planAssumeRoleARNMaxLength),
 			stringvalidator.RegexMatches(
-				planAssumeRoleARNPattern,
-				"must be an exact IAM role ARN, arn:aws:iam::<12 digit account id>:role/<name>, with no wildcards",
+				planReaderRoleARNPattern,
+				"must be an IAM role ARN, arn:aws:iam::<12 digit account id or *>:role/<exact name>, with no other wildcards",
 			),
 		),
 	}
