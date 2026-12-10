@@ -45,6 +45,7 @@ func applyWorkspace(ctx context.Context, from *client.Workspace, into *workspace
 	into.TriggerPatterns = patterns
 	into.FileTriggersEnabled = boolOrTrue(from.FileTriggersEnabled)
 	into.SpeculativeEnabled = boolOrTrue(from.SpeculativePlans)
+	into.PRPlansIgnoreTriggers = types.BoolValue(from.PRPlansIgnoreTriggers != nil && *from.PRPlansIgnoreTriggers)
 	into.PlanAssumeRoleARNs = arns
 	into.PlanSecretARNs = secretARNs
 	into.PlanRoleARN = optionalString(from.PlanRoleARN)
