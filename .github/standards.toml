@@ -1,0 +1,5 @@
+[[allow]]
+rule = "markdown"
+path = "docs/*.md"
+ticket = "TF-265"
+expires = 2027-03-08

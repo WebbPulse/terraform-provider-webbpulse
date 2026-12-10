@@ -77,9 +77,15 @@ jobs:
   workflow-lint:
     uses: WebbPulse/.github/.github/workflows/workflow-lint.yml@v3
 
+  standards:
+    name: Standards
+    permissions:
+      contents: read
+    uses: WebbPulse/.github/.github/workflows/standards.yml@f1abd15f83d8ebc0137a58f0c103283cd3ceb67c # v3.51.0
+
   all-checks-passed:
     if: always()
-    needs: [build, lint, workflow-lint]
+    needs: [build, lint, workflow-lint, standards]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
