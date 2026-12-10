@@ -345,6 +345,41 @@ resource "webbpulse_workspace" "test" {
 	})
 }
 
+// TestAccWorkspacePRPlansIgnoreTriggers turns pr_plans_ignore_triggers on and
+// off against a live API, and checks each apply leaves an empty plan.
+func TestAccWorkspacePRPlansIgnoreTriggers(t *testing.T) {
+	testAccPreCheck(t)
+
+	name := testAccName("prplans")
+	const address = "webbpulse_workspace.test"
+	config := func(attribute string) string {
+		return fmt.Sprintf(`
+resource "webbpulse_workspace" "test" {
+  name           = %q
+  engine_version = "1.9.8"
+%s}
+`, name, attribute)
+	}
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: config(""),
+				Check:  resource.TestCheckResourceAttr(address, "pr_plans_ignore_triggers", "false"),
+			},
+			{
+				Config: config("  pr_plans_ignore_triggers = true\n"),
+				Check:  resource.TestCheckResourceAttr(address, "pr_plans_ignore_triggers", "true"),
+			},
+			{
+				Config: config("  pr_plans_ignore_triggers = false\n"),
+				Check:  resource.TestCheckResourceAttr(address, "pr_plans_ignore_triggers", "false"),
+			},
+		},
+	})
+}
+
 // TestAccWorkspaceVCS connects, retargets and disconnects a repository against
 // a live API, and checks a repository the App cannot see is refused.
 func TestAccWorkspaceVCS(t *testing.T) {

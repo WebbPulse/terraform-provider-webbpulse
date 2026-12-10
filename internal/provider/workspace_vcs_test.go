@@ -3,6 +3,7 @@ package provider
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -55,20 +56,21 @@ func stringList(t *testing.T, values ...string) types.List {
 func baseWorkspaceModel(t *testing.T) workspaceModel {
 	t.Helper()
 	return workspaceModel{
-		WorkspaceID:         types.StringValue("ws-test"),
-		Name:                types.StringValue("example"),
-		Engine:              types.StringValue("terraform"),
-		EngineVersion:       types.StringValue("1.9.8"),
-		RunRoleARN:          types.StringNull(),
-		WorkingDirectory:    types.StringValue(""),
-		Description:         types.StringValue(""),
-		CreatedAt:           types.StringValue("created"),
-		ForceDelete:         types.BoolValue(false),
-		VCSRepo:             types.ObjectNull(vcsRepoAttrTypes()),
-		TriggerPatterns:     stringList(t),
-		FileTriggersEnabled: types.BoolValue(true),
-		SpeculativeEnabled:  types.BoolValue(true),
-		AutoApply:           types.BoolValue(false),
+		WorkspaceID:           types.StringValue("ws-test"),
+		Name:                  types.StringValue("example"),
+		Engine:                types.StringValue("terraform"),
+		EngineVersion:         types.StringValue("1.9.8"),
+		RunRoleARN:            types.StringNull(),
+		WorkingDirectory:      types.StringValue(""),
+		Description:           types.StringValue(""),
+		CreatedAt:             types.StringValue("created"),
+		ForceDelete:           types.BoolValue(false),
+		VCSRepo:               types.ObjectNull(vcsRepoAttrTypes()),
+		TriggerPatterns:       stringList(t),
+		FileTriggersEnabled:   types.BoolValue(true),
+		SpeculativeEnabled:    types.BoolValue(true),
+		PRPlansIgnoreTriggers: types.BoolValue(false),
+		AutoApply:             types.BoolValue(false),
 	}
 }
 
@@ -174,6 +176,28 @@ func TestWorkspaceVCSUpdatePatch(t *testing.T) {
 			want:  `{"auto_apply":false}`,
 		},
 		{
+			name:     "plan every pull request",
+			plan:     func(m *workspaceModel) { m.PRPlansIgnoreTriggers = types.BoolValue(true) },
+			want:     `{"pr_plans_ignore_triggers":true}`,
+			response: client.Workspace{PRPlansIgnoreTriggers: boolPtr(true)},
+			check: func(t *testing.T, m workspaceModel) {
+				if !m.PRPlansIgnoreTriggers.ValueBool() {
+					t.Error("pr_plans_ignore_triggers did not follow the response")
+				}
+			},
+		},
+		{
+			name:  "stop planning every pull request",
+			prior: func(m *workspaceModel) { m.PRPlansIgnoreTriggers = types.BoolValue(true) },
+			plan:  func(m *workspaceModel) { m.PRPlansIgnoreTriggers = types.BoolValue(false) },
+			want:  `{"pr_plans_ignore_triggers":false}`,
+			check: func(t *testing.T, m workspaceModel) {
+				if m.PRPlansIgnoreTriggers.ValueBool() {
+					t.Error("pr_plans_ignore_triggers stayed on")
+				}
+			},
+		},
+		{
 			name: "turn both flags off",
 			plan: func(m *workspaceModel) {
 				m.FileTriggersEnabled = types.BoolValue(false)
@@ -274,6 +298,78 @@ func TestWorkspaceCreateSendsVCS(t *testing.T) {
 	}
 	if !got.VCSRepo.Equal(connectedVCS(t, "WebbPulse/infra", "main")) || got.SpeculativeEnabled.ValueBool() {
 		t.Errorf("state did not follow the create response: %v", got.VCSRepo)
+	}
+}
+
+// TestWorkspaceCreatePRPlansIgnoreTriggers checks a create sends
+// pr_plans_ignore_triggers only when it is on, so an API that predates the
+// field still accepts the default, and state follows the response.
+func TestWorkspaceCreatePRPlansIgnoreTriggers(t *testing.T) {
+	for _, on := range []bool{true, false} {
+		t.Run(fmt.Sprint(on), func(t *testing.T) {
+			ctx := context.Background()
+			r := &workspaceResource{client: contractClient(t, func(w http.ResponseWriter, req *http.Request) {
+				var body map[string]any
+				if err := json.NewDecoder(req.Body).Decode(&body); err != nil {
+					t.Error(err)
+				}
+				sent, ok := body["pr_plans_ignore_triggers"]
+				if ok != on || (on && sent != true) {
+					t.Errorf("create body = %v", body)
+				}
+				w.WriteHeader(http.StatusCreated)
+				response := client.Workspace{
+					WorkspaceID: "ws-test", Name: "example", Engine: "terraform", EngineVersion: "1.9.8", CreatedAt: "created",
+				}
+				if on {
+					response.PRPlansIgnoreTriggers = boolPtr(true)
+				}
+				_ = json.NewEncoder(w).Encode(response)
+			})}
+			model := baseWorkspaceModel(t)
+			model.WorkspaceID = types.StringUnknown()
+			model.CreatedAt = types.StringUnknown()
+			model.PRPlansIgnoreTriggers = types.BoolValue(on)
+			planned := resourceState(t, r, &model)
+			resp := resource.CreateResponse{State: tfsdk.State{Schema: planned.Schema}}
+			r.Create(ctx, resource.CreateRequest{Plan: tfsdk.Plan(planned)}, &resp)
+			if resp.Diagnostics.HasError() {
+				t.Fatal(resp.Diagnostics)
+			}
+			var got workspaceModel
+			if diags := resp.State.Get(ctx, &got); diags.HasError() {
+				t.Fatal(diags)
+			}
+			if got.PRPlansIgnoreTriggers.ValueBool() != on {
+				t.Errorf("pr_plans_ignore_triggers = %v, want %v", got.PRPlansIgnoreTriggers, on)
+			}
+		})
+	}
+}
+
+// TestApplyWorkspacePRPlansIgnoreTriggers checks an API that predates
+// pr_plans_ignore_triggers reads as its default of false, and a rendered value
+// is kept.
+func TestApplyWorkspacePRPlansIgnoreTriggers(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		rendered *bool
+		want     bool
+	}{
+		{"absent", nil, false},
+		{"off", boolPtr(false), false},
+		{"on", boolPtr(true), true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			model := baseWorkspaceModel(t)
+			from := client.Workspace{WorkspaceID: "ws-test", Name: "example", PRPlansIgnoreTriggers: tc.rendered}
+			if diags := applyWorkspace(context.Background(), &from, &model); diags.HasError() {
+				t.Fatal(diags)
+			}
+			if model.PRPlansIgnoreTriggers.IsNull() || model.PRPlansIgnoreTriggers.ValueBool() != tc.want {
+				t.Errorf("pr_plans_ignore_triggers = %v, want %v", model.PRPlansIgnoreTriggers, tc.want)
+			}
+		})
 	}
 }
 

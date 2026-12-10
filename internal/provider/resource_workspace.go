@@ -39,28 +39,29 @@ type workspaceResource struct {
 func NewWorkspaceResource() resource.Resource { return &workspaceResource{} }
 
 type workspaceModel struct {
-	WorkspaceID         types.String `tfsdk:"workspace_id"`
-	Name                types.String `tfsdk:"name"`
-	Engine              types.String `tfsdk:"engine"`
-	EngineVersion       types.String `tfsdk:"engine_version"`
-	RunRoleARN          types.String `tfsdk:"run_role_arn"`
-	WorkingDirectory    types.String `tfsdk:"working_directory"`
-	Description         types.String `tfsdk:"description"`
-	CreatedAt           types.String `tfsdk:"created_at"`
-	UpdatedAt           types.String `tfsdk:"updated_at"`
-	RunRoleSetup        types.Object `tfsdk:"run_role_setup"`
-	RunRoleCheckedAt    types.String `tfsdk:"run_role_checked_at"`
-	RunRoleAccountID    types.String `tfsdk:"run_role_account_id"`
-	ForceDelete         types.Bool   `tfsdk:"force_delete"`
-	VCSRepo             types.Object `tfsdk:"vcs_repo"`
-	TriggerPatterns     types.List   `tfsdk:"trigger_patterns"`
-	FileTriggersEnabled types.Bool   `tfsdk:"file_triggers_enabled"`
-	SpeculativeEnabled  types.Bool   `tfsdk:"speculative_enabled"`
-	PlanAssumeRoleARNs  types.Set    `tfsdk:"plan_assume_role_arns"`
-	PlanSecretARNs      types.Set    `tfsdk:"plan_secret_arns"`
-	PlanRoleARN         types.String `tfsdk:"plan_role_arn"`
-	AutoApply           types.Bool   `tfsdk:"auto_apply"`
-	ProjectID           types.String `tfsdk:"project_id"`
+	WorkspaceID           types.String `tfsdk:"workspace_id"`
+	Name                  types.String `tfsdk:"name"`
+	Engine                types.String `tfsdk:"engine"`
+	EngineVersion         types.String `tfsdk:"engine_version"`
+	RunRoleARN            types.String `tfsdk:"run_role_arn"`
+	WorkingDirectory      types.String `tfsdk:"working_directory"`
+	Description           types.String `tfsdk:"description"`
+	CreatedAt             types.String `tfsdk:"created_at"`
+	UpdatedAt             types.String `tfsdk:"updated_at"`
+	RunRoleSetup          types.Object `tfsdk:"run_role_setup"`
+	RunRoleCheckedAt      types.String `tfsdk:"run_role_checked_at"`
+	RunRoleAccountID      types.String `tfsdk:"run_role_account_id"`
+	ForceDelete           types.Bool   `tfsdk:"force_delete"`
+	VCSRepo               types.Object `tfsdk:"vcs_repo"`
+	TriggerPatterns       types.List   `tfsdk:"trigger_patterns"`
+	FileTriggersEnabled   types.Bool   `tfsdk:"file_triggers_enabled"`
+	SpeculativeEnabled    types.Bool   `tfsdk:"speculative_enabled"`
+	PRPlansIgnoreTriggers types.Bool   `tfsdk:"pr_plans_ignore_triggers"`
+	PlanAssumeRoleARNs    types.Set    `tfsdk:"plan_assume_role_arns"`
+	PlanSecretARNs        types.Set    `tfsdk:"plan_secret_arns"`
+	PlanRoleARN           types.String `tfsdk:"plan_role_arn"`
+	AutoApply             types.Bool   `tfsdk:"auto_apply"`
+	ProjectID             types.String `tfsdk:"project_id"`
 }
 
 func runRoleSetupAttrTypes() map[string]attr.Type {
@@ -150,6 +151,14 @@ func (r *workspaceResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Default:  booldefault.StaticBool(true),
 				MarkdownDescription: "Whether a pull request upload starts a plan only run. Sent to the API as " +
 					"`speculative_plans`. Defaults to `true`.",
+			},
+			"pr_plans_ignore_triggers": schema.BoolAttribute{
+				Optional: true,
+				Computed: true,
+				Default:  booldefault.StaticBool(false),
+				MarkdownDescription: "Whether every pull request into the tracked branch starts a plan only run, " +
+					"whatever paths it changed, so a required check always reflects a real plan. Pushes still go " +
+					"by `working_directory` and `trigger_patterns`, so it never starts an apply. Defaults to `false`.",
 			},
 			"auto_apply": schema.BoolAttribute{
 				Optional: true,
@@ -351,6 +360,9 @@ func (r *workspaceResource) Create(ctx context.Context, req resource.CreateReque
 	body.TriggerPatterns = patterns
 	body.FileTriggersEnabled = plan.FileTriggersEnabled.ValueBoolPointer()
 	body.SpeculativePlans = plan.SpeculativeEnabled.ValueBoolPointer()
+	if plan.PRPlansIgnoreTriggers.ValueBool() {
+		body.PRPlansIgnoreTriggers = plan.PRPlansIgnoreTriggers.ValueBoolPointer()
+	}
 	if plan.AutoApply.ValueBool() {
 		body.AutoApply = plan.AutoApply.ValueBoolPointer()
 	}
@@ -430,16 +442,17 @@ func (r *workspaceResource) Update(ctx context.Context, req resource.UpdateReque
 	}
 
 	body := client.WorkspaceUpdate{
-		Engine:              changedString(plan.Engine, state.Engine),
-		EngineVersion:       changedString(plan.EngineVersion, state.EngineVersion),
-		RunRoleARN:          clearablePatch(plan.RunRoleARN, state.RunRoleARN),
-		PlanRoleARN:         clearablePatch(plan.PlanRoleARN, state.PlanRoleARN),
-		WorkingDirectory:    clearablePatch(plan.WorkingDirectory, state.WorkingDirectory),
-		Description:         clearablePatch(plan.Description, state.Description),
-		FileTriggersEnabled: changedBool(plan.FileTriggersEnabled, state.FileTriggersEnabled),
-		SpeculativePlans:    changedBool(plan.SpeculativeEnabled, state.SpeculativeEnabled),
-		AutoApply:           changedBool(plan.AutoApply, state.AutoApply),
-		ProjectID:           changedString(plan.ProjectID, state.ProjectID),
+		Engine:                changedString(plan.Engine, state.Engine),
+		EngineVersion:         changedString(plan.EngineVersion, state.EngineVersion),
+		RunRoleARN:            clearablePatch(plan.RunRoleARN, state.RunRoleARN),
+		PlanRoleARN:           clearablePatch(plan.PlanRoleARN, state.PlanRoleARN),
+		WorkingDirectory:      clearablePatch(plan.WorkingDirectory, state.WorkingDirectory),
+		Description:           clearablePatch(plan.Description, state.Description),
+		FileTriggersEnabled:   changedBool(plan.FileTriggersEnabled, state.FileTriggersEnabled),
+		SpeculativePlans:      changedBool(plan.SpeculativeEnabled, state.SpeculativeEnabled),
+		PRPlansIgnoreTriggers: changedBool(plan.PRPlansIgnoreTriggers, state.PRPlansIgnoreTriggers),
+		AutoApply:             changedBool(plan.AutoApply, state.AutoApply),
+		ProjectID:             changedString(plan.ProjectID, state.ProjectID),
 	}
 	var vcsDiags diag.Diagnostics
 	body.VCSRepo, body.TrackedBranch, vcsDiags = vcsPatch(ctx, plan.VCSRepo, state.VCSRepo)

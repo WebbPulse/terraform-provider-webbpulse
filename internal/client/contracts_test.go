@@ -31,6 +31,7 @@ func TestWorkspacePatchNullableFields(t *testing.T) {
 		{"plan role cleared", WorkspaceUpdate{PlanRoleARN: &cleared}, `{"plan_role_arn":null}`},
 		{"plan role assigned", WorkspaceUpdate{PlanRoleARN: &assigned}, `{"plan_role_arn":"configured"}`},
 		{"auto-apply off", WorkspaceUpdate{AutoApply: &off}, `{"auto_apply":false}`},
+		{"pull request plans by triggers", WorkspaceUpdate{PRPlansIgnoreTriggers: &off}, `{"pr_plans_ignore_triggers":false}`},
 		{"vcs settings", WorkspaceUpdate{VCSRepo: &assigned, TriggerPatterns: &[]string{}, SpeculativePlans: &off, FileTriggersEnabled: &off}, `{"vcs_repo":"configured","trigger_patterns":[],"speculative_plans":false,"file_triggers_enabled":false}`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
