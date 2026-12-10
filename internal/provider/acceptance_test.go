@@ -500,7 +500,7 @@ data "webbpulse_workspace" "test" {
 			},
 			{
 				Config:      config(`  plan_assume_role_arns = ["arn:aws:iam::111122223333:role/tfacc-*"]`),
-				ExpectError: regexp.MustCompile(`exact IAM role ARN`),
+				ExpectError: regexp.MustCompile(`exact\s+IAM\s+role\s+ARN`),
 			},
 			{
 				Config: config(`  plan_assume_role_arns = []`),
