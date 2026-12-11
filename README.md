@@ -387,6 +387,17 @@ credentials.
 
 ## Releases
 
+A release is a squash-merged pull request into `main` whose title ends in
+`, release X.Y.Z`, such as `TF-300: Add the widget resource, release 0.4.0`.
+Its merge runs `release-tag.yml`, which calls the org `release-tag.yml` workflow:
+it reads the commit subject and creates the annotated `vX.Y.Z` tag on the merge
+commit as the WebbPulse Release GitHub App. A commit whose subject has no
+release suffix tags nothing. The App's client id and private key come from the
+`release-tag` Environment (`RELEASE_TAG_APP_CLIENT_ID`,
+`RELEASE_TAG_APP_PRIVATE_KEY`), and the job fails with an error naming the
+missing value when either is absent. The App creates no GitHub release;
+GoReleaser does.
+
 A pushed `vX.Y.Z` tag runs `release.yml`, which builds with GoReleaser and
 publishes a GitHub release in the Terraform registry layout: one
 `terraform-provider-webbpulse_<version>_<os>_<arch>.zip` per platform,
@@ -399,8 +410,10 @@ as the `provider-build-<tag>` run artifact for 90 days.
 
 Release rules:
 
-- Only repository admins can create, move or delete `v*` tags (the
-  `release-tags` tag ruleset).
+- Only the WebbPulse Release App and repository admins can create, move or
+  delete `v*` tags (the `release-tags` tag ruleset). Release suffixes carry
+  only `X.Y.Z`, so a prerelease tag such as `v0.2.0-rc.7` is still pushed by a
+  repository admin until the org workflow accepts prerelease versions.
 - The tag must point at a commit on `main`. The workflow checks this before it
   signs anything and fails otherwise, so merge first, then tag the
   merge commit.
