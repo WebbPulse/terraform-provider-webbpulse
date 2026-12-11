@@ -20,4 +20,5 @@ jobs:
     uses: WebbPulse/.github/.github/workflows/release-tag.yml@9349ce8c9b0245769cdfac039bc31152aa34003f # v3.79.0
     with:
       create-release: false
-    secrets: inherit
+    secrets:
+      RELEASE_TAG_APP_PRIVATE_KEY: ${{ secrets.RELEASE_TAG_APP_PRIVATE_KEY }}
