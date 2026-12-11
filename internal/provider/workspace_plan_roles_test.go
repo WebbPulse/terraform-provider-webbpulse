@@ -27,6 +27,10 @@ const (
 	readerRoleB = "arn:aws:iam::444455556666:role/path/dns-reader"
 )
 
+// planAssumeRoleARNWildcardError matches the validator's refusal of a wildcard
+// in a plan_assume_role_arns role name, across Terraform's wrapped lines.
+var planAssumeRoleARNWildcardError = regexp.MustCompile(`exact\s+name>,\s+with\s+no\s+other\s+wildcards`)
+
 func stringSet(t *testing.T, values ...string) types.Set {
 	t.Helper()
 	if values == nil {
@@ -195,6 +199,34 @@ func TestPlanAssumeRoleARNsValidators(t *testing.T) {
 	}
 }
 
+// TestPlanAssumeRoleARNsWildcardNameError checks a role name wildcard is refused
+// with the message the lifecycle and acceptance tests expect.
+func TestPlanAssumeRoleARNsWildcardNameError(t *testing.T) {
+	for _, arn := range []string{
+		"arn:aws:iam::111122223333:role/tfacc-*",
+		"arn:aws:iam::111122223333:role/*",
+		"arn:aws:iam::*:role/reader-*",
+	} {
+		t.Run(arn, func(t *testing.T) {
+			ctx := context.Background()
+			var details []string
+			for _, v := range planAssumeRoleARNsValidators() {
+				out := &validator.SetResponse{}
+				v.ValidateSet(ctx, validator.SetRequest{Path: path.Root("plan_assume_role_arns"), ConfigValue: stringSet(t, arn)}, out)
+				for _, d := range out.Diagnostics.Errors() {
+					details = append(details, d.Detail())
+				}
+			}
+			if len(details) != 1 {
+				t.Fatalf("want one error, got %v", details)
+			}
+			if !planAssumeRoleARNWildcardError.MatchString(details[0]) {
+				t.Errorf("error %q does not match %s", details[0], planAssumeRoleARNWildcardError)
+			}
+		})
+	}
+}
+
 // TestWorkspaceDataSourceReadsPlanAssumeRoleARNs checks the data source exposes the set.
 func TestWorkspaceDataSourceReadsPlanAssumeRoleARNs(t *testing.T) {
 	ctx := context.Background()
@@ -300,7 +332,7 @@ resource "webbpulse_workspace" "test" {
 			},
 			{
 				Config:      config(`  plan_assume_role_arns = ["arn:aws:iam::111122223333:role/*"]`),
-				ExpectError: regexp.MustCompile(`exact\s+name>,\s+with\s+no\s+other\s+wildcards`),
+				ExpectError: planAssumeRoleARNWildcardError,
 			},
 			{
 				Config: config(fmt.Sprintf(`  plan_assume_role_arns = [%q]`, readerRoleA)),
