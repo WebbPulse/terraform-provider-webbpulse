@@ -83,19 +83,23 @@ jobs:
       contents: read
     uses: WebbPulse/.github/.github/workflows/standards.yml@e754c2053e5b6411c0ab7faf47aa1f2dfb898dff # v3.54.0
 
+  dependency-pins:
+    name: Dependency pins
+    permissions:
+      contents: read
+    uses: WebbPulse/.github/.github/workflows/dependency-pins.yml@e754c2053e5b6411c0ab7faf47aa1f2dfb898dff # v3.54.0
+    with:
+      tooling-ref: e754c2053e5b6411c0ab7faf47aa1f2dfb898dff
+
   all-checks-passed:
+    name: all-checks-passed
     if: always()
-    needs: [build, lint, workflow-lint, standards]
+    needs: [build, lint, workflow-lint, dependency-pins, standards]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Require every check to pass
-        env:
-          RESULTS: ${{ join(needs.*.result, ' ') }}
-        run: |
-          for result in $RESULTS; do
-            if [ "$result" != "success" ]; then
-              echo "A required check finished with: $result"
-              exit 1
-            fi
-          done
+      - name: Fail unless every upstream job succeeded
+        uses: WebbPulse/.github/actions/all-needs-passed@e754c2053e5b6411c0ab7faf47aa1f2dfb898dff # v3.54.0
+        with:
+          needs-json: ${{ toJSON(needs) }}
+          allow-skipped: "false"

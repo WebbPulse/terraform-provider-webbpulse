@@ -1,0 +1,5 @@
+[[allow]]
+rule = "terraform-lock"
+path = "examples/*"
+ticket = "TF-297"
+expires = 2027-03-31
