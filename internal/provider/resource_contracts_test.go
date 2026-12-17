@@ -61,6 +61,9 @@ func fillWorkspaceNulls(m *workspaceModel) {
 	if m.PlanSecretARNs.ElementType(ctx) == nil {
 		m.PlanSecretARNs = types.SetNull(types.StringType)
 	}
+	if m.RunAPITokenScopes.ElementType(ctx) == nil {
+		m.RunAPITokenScopes = types.SetNull(types.StringType)
+	}
 }
 
 // TestWorkspaceUpdateMergePatch checks the PATCH body carries only changed

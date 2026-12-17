@@ -40,6 +40,7 @@ type Workspace struct {
 	PlanRoleARN           *string      `json:"plan_role_arn"`
 	AutoApply             *bool        `json:"auto_apply"`
 	ProjectID             string       `json:"project_id"`
+	RunAPITokenScopes     []string     `json:"run_api_token_scopes"`
 }
 
 // WorkspaceCreate is the body of a workspace create.
@@ -82,6 +83,7 @@ type WorkspaceUpdate struct {
 	PlanRoleARN           **string  `json:"plan_role_arn,omitempty"`
 	AutoApply             *bool     `json:"auto_apply,omitempty"`
 	ProjectID             *string   `json:"project_id,omitempty"`
+	RunAPITokenScopes     *[]string `json:"run_api_token_scopes,omitempty"`
 }
 
 // WorkspaceList is the envelope every workspace listing returns.
