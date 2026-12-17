@@ -88,7 +88,6 @@ jobs:
     permissions:
       contents: read
     uses: WebbPulse/.github/.github/workflows/dependency-pins.yml@v3
-    with:
 
   all-checks-passed:
     name: all-checks-passed
