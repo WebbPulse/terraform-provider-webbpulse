@@ -19,6 +19,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setdefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/setplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/schema/validator"
@@ -62,6 +63,7 @@ type workspaceModel struct {
 	PlanRoleARN           types.String `tfsdk:"plan_role_arn"`
 	AutoApply             types.Bool   `tfsdk:"auto_apply"`
 	ProjectID             types.String `tfsdk:"project_id"`
+	RunAPITokenScopes     types.Set    `tfsdk:"run_api_token_scopes"`
 }
 
 func runRoleSetupAttrTypes() map[string]attr.Type {
@@ -207,6 +209,21 @@ func (r *workspaceResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 					"or the factory grant, and a recent sign in for a person. Removing it, or setting it to `[]`, " +
 					"sends an explicit null and clears the list.",
 				Validators: planSecretARNsValidators(),
+			},
+			"run_api_token_scopes": schema.SetAttribute{
+				Optional:      true,
+				Computed:      true,
+				ElementType:   types.StringType,
+				PlanModifiers: []planmodifier.Set{setplanmodifier.UseStateForUnknown()},
+				MarkdownDescription: "The scopes the workspace grants its runs' API token, such as " +
+					"`[\"workspaces:read\"]` for a run that reads other workspaces through this provider. One of " +
+					"`workspaces:read`, `workspaces:write`, `variables:read`, `variables:write`, `registry:read`, " +
+					"`registry:write` or `workspaces:factory`. A run token holding the factory grant may set only a " +
+					"subset of `[\"workspaces:read\"]`, and only on a workspace whose grant is already within it; any " +
+					"other change needs `admin` and a recent sign in for a person, and is refused with " +
+					"`RUN_API_SCOPES_FACTORY_READ_ONLY` otherwise. Unset, the provider leaves the grant as the API " +
+					"holds it; `[]` clears it.",
+				Validators: runAPITokenScopesValidators(),
 			},
 			"plan_role_arn": schema.StringAttribute{
 				Optional: true,
@@ -398,6 +415,31 @@ func (r *workspaceResource) Create(ctx context.Context, req resource.CreateReque
 		return
 	}
 	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(r.grantRunAPITokenScopes(ctx, plan.RunAPITokenScopes, &state)...)
+	if resp.Diagnostics.HasError() {
+		return
+	}
+	resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
+}
+
+// grantRunAPITokenScopes sends a configured run API token grant to a workspace
+// just created, which the create body cannot carry, and records the response in
+// state. An unknown, null or empty grant sends nothing.
+func (r *workspaceResource) grantRunAPITokenScopes(ctx context.Context, planned types.Set, state *workspaceModel) diag.Diagnostics {
+	scopes, diags := setStrings(ctx, planned)
+	if diags.HasError() || len(scopes) == 0 {
+		return diags
+	}
+	updated, err := r.client.UpdateWorkspace(ctx, state.WorkspaceID.ValueString(), client.WorkspaceUpdate{RunAPITokenScopes: &scopes})
+	if err != nil {
+		diags.Append(workspaceWriteDiagnostic("Cannot grant the workspace's run API token scopes", err))
+		return diags
+	}
+	diags.Append(applyWorkspace(ctx, updated, state)...)
+	return diags
 }
 
 // Read refreshes the workspace, dropping it from state on a 404.
@@ -471,6 +513,9 @@ func (r *workspaceResource) Update(ctx context.Context, req resource.UpdateReque
 	var secretDiags diag.Diagnostics
 	body.PlanSecretARNs, secretDiags = stringSetPatch(ctx, plan.PlanSecretARNs, state.PlanSecretARNs)
 	resp.Diagnostics.Append(secretDiags...)
+	var scopeDiags diag.Diagnostics
+	body.RunAPITokenScopes, scopeDiags = stringSetPatch(ctx, plan.RunAPITokenScopes, state.RunAPITokenScopes)
+	resp.Diagnostics.Append(scopeDiags...)
 	if resp.Diagnostics.HasError() {
 		return
 	}
