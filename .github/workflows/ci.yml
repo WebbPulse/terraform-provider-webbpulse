@@ -81,15 +81,13 @@ jobs:
     name: Standards
     permissions:
       contents: read
-    uses: WebbPulse/.github/.github/workflows/standards.yml@e754c2053e5b6411c0ab7faf47aa1f2dfb898dff # v3.54.0
+    uses: WebbPulse/.github/.github/workflows/standards.yml@v3
 
   dependency-pins:
     name: Dependency pins
     permissions:
       contents: read
-    uses: WebbPulse/.github/.github/workflows/dependency-pins.yml@e754c2053e5b6411c0ab7faf47aa1f2dfb898dff # v3.54.0
-    with:
-      tooling-ref: e754c2053e5b6411c0ab7faf47aa1f2dfb898dff
+    uses: WebbPulse/.github/.github/workflows/dependency-pins.yml@v3
 
   all-checks-passed:
     name: all-checks-passed
@@ -99,7 +97,7 @@ jobs:
     timeout-minutes: 5
     steps:
       - name: Fail unless every upstream job succeeded
-        uses: WebbPulse/.github/actions/all-needs-passed@e754c2053e5b6411c0ab7faf47aa1f2dfb898dff # v3.54.0
+        uses: WebbPulse/.github/actions/all-needs-passed@v3
         with:
           needs-json: ${{ toJSON(needs) }}
           allow-skipped: "false"
