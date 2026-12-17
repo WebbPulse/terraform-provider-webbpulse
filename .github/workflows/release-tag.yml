@@ -17,7 +17,7 @@ jobs:
     name: Release tag
     permissions:
       contents: read
-    uses: WebbPulse/.github/.github/workflows/release-tag.yml@9349ce8c9b0245769cdfac039bc31152aa34003f # v3.79.0
+    uses: WebbPulse/.github/.github/workflows/release-tag.yml@v3
     with:
       create-release: false
     secrets: inherit
