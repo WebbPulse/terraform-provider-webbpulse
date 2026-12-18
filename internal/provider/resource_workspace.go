@@ -6,6 +6,7 @@ import (
 	"github.com/WebbPulse/terraform-provider-webbpulse/internal/client"
 	"regexp"
 
+	"github.com/hashicorp/terraform-plugin-framework-validators/int64validator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/listvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/objectvalidator"
 	"github.com/hashicorp/terraform-plugin-framework-validators/stringvalidator"
@@ -39,29 +40,30 @@ type workspaceResource struct {
 func NewWorkspaceResource() resource.Resource { return &workspaceResource{} }
 
 type workspaceModel struct {
-	WorkspaceID           types.String `tfsdk:"workspace_id"`
-	Name                  types.String `tfsdk:"name"`
-	Engine                types.String `tfsdk:"engine"`
-	EngineVersion         types.String `tfsdk:"engine_version"`
-	RunRoleARN            types.String `tfsdk:"run_role_arn"`
-	WorkingDirectory      types.String `tfsdk:"working_directory"`
-	Description           types.String `tfsdk:"description"`
-	CreatedAt             types.String `tfsdk:"created_at"`
-	UpdatedAt             types.String `tfsdk:"updated_at"`
-	RunRoleSetup          types.Object `tfsdk:"run_role_setup"`
-	RunRoleCheckedAt      types.String `tfsdk:"run_role_checked_at"`
-	RunRoleAccountID      types.String `tfsdk:"run_role_account_id"`
-	ForceDelete           types.Bool   `tfsdk:"force_delete"`
-	VCSRepo               types.Object `tfsdk:"vcs_repo"`
-	TriggerPatterns       types.List   `tfsdk:"trigger_patterns"`
-	FileTriggersEnabled   types.Bool   `tfsdk:"file_triggers_enabled"`
-	SpeculativeEnabled    types.Bool   `tfsdk:"speculative_enabled"`
-	PRPlansIgnoreTriggers types.Bool   `tfsdk:"pr_plans_ignore_triggers"`
-	PlanAssumeRoleARNs    types.Set    `tfsdk:"plan_assume_role_arns"`
-	PlanSecretARNs        types.Set    `tfsdk:"plan_secret_arns"`
-	PlanRoleARN           types.String `tfsdk:"plan_role_arn"`
-	AutoApply             types.Bool   `tfsdk:"auto_apply"`
-	ProjectID             types.String `tfsdk:"project_id"`
+	WorkspaceID                   types.String `tfsdk:"workspace_id"`
+	Name                          types.String `tfsdk:"name"`
+	Engine                        types.String `tfsdk:"engine"`
+	EngineVersion                 types.String `tfsdk:"engine_version"`
+	RunRoleARN                    types.String `tfsdk:"run_role_arn"`
+	WorkingDirectory              types.String `tfsdk:"working_directory"`
+	Description                   types.String `tfsdk:"description"`
+	CreatedAt                     types.String `tfsdk:"created_at"`
+	UpdatedAt                     types.String `tfsdk:"updated_at"`
+	RunRoleSetup                  types.Object `tfsdk:"run_role_setup"`
+	RunRoleCheckedAt              types.String `tfsdk:"run_role_checked_at"`
+	RunRoleAccountID              types.String `tfsdk:"run_role_account_id"`
+	ForceDelete                   types.Bool   `tfsdk:"force_delete"`
+	VCSRepo                       types.Object `tfsdk:"vcs_repo"`
+	TriggerPatterns               types.List   `tfsdk:"trigger_patterns"`
+	FileTriggersEnabled           types.Bool   `tfsdk:"file_triggers_enabled"`
+	SpeculativeEnabled            types.Bool   `tfsdk:"speculative_enabled"`
+	PRPlansIgnoreTriggers         types.Bool   `tfsdk:"pr_plans_ignore_triggers"`
+	PlanAssumeRoleARNs            types.Set    `tfsdk:"plan_assume_role_arns"`
+	PlanSecretARNs                types.Set    `tfsdk:"plan_secret_arns"`
+	PlanRoleARN                   types.String `tfsdk:"plan_role_arn"`
+	AutoApply                     types.Bool   `tfsdk:"auto_apply"`
+	ProjectID                     types.String `tfsdk:"project_id"`
+	MaxConcurrentSpeculativePlans types.Int64  `tfsdk:"max_concurrent_speculative_plans"`
 }
 
 func runRoleSetupAttrTypes() map[string]attr.Type {
@@ -222,6 +224,14 @@ func (r *workspaceResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				Computed:            true,
 				Default:             stringdefault.StaticString(""),
 				MarkdownDescription: "A description for this workspace.",
+			},
+			"max_concurrent_speculative_plans": schema.Int64Attribute{
+				Optional: true,
+				MarkdownDescription: "How many plan only runs, such as pull request plans, may execute on this " +
+					"workspace at once, from 1 to 50. Further plans wait and start oldest first as running plans " +
+					"end. Unset means no limit. Runs that can apply never wait on it. Removing it sends an " +
+					"explicit null and clears the cap.",
+				Validators: []validator.Int64{int64validator.Between(1, maxConcurrentSpeculativePlansLimit)},
 			},
 			"force_delete": schema.BoolAttribute{
 				Optional: true,
@@ -385,6 +395,9 @@ func (r *workspaceResource) Create(ctx context.Context, req resource.CreateReque
 	if projectID := plan.ProjectID.ValueString(); projectID != client.DefaultProjectID {
 		body.ProjectID = projectID
 	}
+	if !plan.MaxConcurrentSpeculativePlans.IsNull() && !plan.MaxConcurrentSpeculativePlans.IsUnknown() {
+		body.MaxConcurrentSpeculativePlans = plan.MaxConcurrentSpeculativePlans.ValueInt64Pointer()
+	}
 
 	created, err := r.client.CreateWorkspace(ctx, body)
 	if err != nil {
@@ -453,6 +466,9 @@ func (r *workspaceResource) Update(ctx context.Context, req resource.UpdateReque
 		PRPlansIgnoreTriggers: changedBool(plan.PRPlansIgnoreTriggers, state.PRPlansIgnoreTriggers),
 		AutoApply:             changedBool(plan.AutoApply, state.AutoApply),
 		ProjectID:             changedString(plan.ProjectID, state.ProjectID),
+		MaxConcurrentSpeculativePlans: clearableInt64Patch(
+			plan.MaxConcurrentSpeculativePlans, state.MaxConcurrentSpeculativePlans,
+		),
 	}
 	var vcsDiags diag.Diagnostics
 	body.VCSRepo, body.TrackedBranch, vcsDiags = vcsPatch(ctx, plan.VCSRepo, state.VCSRepo)
@@ -538,6 +554,20 @@ func changedString(plan, state types.String) *string {
 		return nil
 	}
 	return plan.ValueStringPointer()
+}
+
+// maxConcurrentSpeculativePlansLimit is the largest cap the API accepts.
+const maxConcurrentSpeculativePlansLimit = 50
+
+// clearableInt64Patch is the merge patch value for a clearable number: nil, so
+// the key is omitted, when the plan matches the state, and a pointer to a nil
+// number, which encodes as an explicit JSON null, when the attribute was removed.
+func clearableInt64Patch(plan, state types.Int64) **int64 {
+	if plan.Equal(state) {
+		return nil
+	}
+	value := plan.ValueInt64Pointer()
+	return &value
 }
 
 // clearablePatch is the merge patch value for a clearable field. It is nil, so

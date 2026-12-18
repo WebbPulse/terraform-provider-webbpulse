@@ -24,53 +24,55 @@ func NewWorkspaceDataSource() datasource.DataSource { return &workspaceDataSourc
 // workspaceDataModel is the workspace resource model without the resource
 // only force_delete, which the data source schema does not carry.
 type workspaceDataModel struct {
-	WorkspaceID         types.String `tfsdk:"workspace_id"`
-	Name                types.String `tfsdk:"name"`
-	Engine              types.String `tfsdk:"engine"`
-	EngineVersion       types.String `tfsdk:"engine_version"`
-	RunRoleARN          types.String `tfsdk:"run_role_arn"`
-	WorkingDirectory    types.String `tfsdk:"working_directory"`
-	Description         types.String `tfsdk:"description"`
-	CreatedAt           types.String `tfsdk:"created_at"`
-	UpdatedAt           types.String `tfsdk:"updated_at"`
-	RunRoleSetup        types.Object `tfsdk:"run_role_setup"`
-	RunRoleCheckedAt    types.String `tfsdk:"run_role_checked_at"`
-	RunRoleAccountID    types.String `tfsdk:"run_role_account_id"`
-	VCSRepo             types.Object `tfsdk:"vcs_repo"`
-	TriggerPatterns     types.List   `tfsdk:"trigger_patterns"`
-	FileTriggersEnabled types.Bool   `tfsdk:"file_triggers_enabled"`
-	SpeculativeEnabled  types.Bool   `tfsdk:"speculative_enabled"`
-	AutoApply           types.Bool   `tfsdk:"auto_apply"`
-	PlanAssumeRoleARNs  types.Set    `tfsdk:"plan_assume_role_arns"`
-	PlanSecretARNs      types.Set    `tfsdk:"plan_secret_arns"`
-	PlanRoleARN         types.String `tfsdk:"plan_role_arn"`
-	ProjectID           types.String `tfsdk:"project_id"`
+	WorkspaceID                   types.String `tfsdk:"workspace_id"`
+	Name                          types.String `tfsdk:"name"`
+	Engine                        types.String `tfsdk:"engine"`
+	EngineVersion                 types.String `tfsdk:"engine_version"`
+	RunRoleARN                    types.String `tfsdk:"run_role_arn"`
+	WorkingDirectory              types.String `tfsdk:"working_directory"`
+	Description                   types.String `tfsdk:"description"`
+	CreatedAt                     types.String `tfsdk:"created_at"`
+	UpdatedAt                     types.String `tfsdk:"updated_at"`
+	RunRoleSetup                  types.Object `tfsdk:"run_role_setup"`
+	RunRoleCheckedAt              types.String `tfsdk:"run_role_checked_at"`
+	RunRoleAccountID              types.String `tfsdk:"run_role_account_id"`
+	VCSRepo                       types.Object `tfsdk:"vcs_repo"`
+	TriggerPatterns               types.List   `tfsdk:"trigger_patterns"`
+	FileTriggersEnabled           types.Bool   `tfsdk:"file_triggers_enabled"`
+	SpeculativeEnabled            types.Bool   `tfsdk:"speculative_enabled"`
+	AutoApply                     types.Bool   `tfsdk:"auto_apply"`
+	PlanAssumeRoleARNs            types.Set    `tfsdk:"plan_assume_role_arns"`
+	PlanSecretARNs                types.Set    `tfsdk:"plan_secret_arns"`
+	PlanRoleARN                   types.String `tfsdk:"plan_role_arn"`
+	ProjectID                     types.String `tfsdk:"project_id"`
+	MaxConcurrentSpeculativePlans types.Int64  `tfsdk:"max_concurrent_speculative_plans"`
 }
 
 // workspaceDataFrom narrows a resource model to the data source model.
 func workspaceDataFrom(m workspaceModel) *workspaceDataModel {
 	return &workspaceDataModel{
-		WorkspaceID:         m.WorkspaceID,
-		Name:                m.Name,
-		Engine:              m.Engine,
-		EngineVersion:       m.EngineVersion,
-		RunRoleARN:          m.RunRoleARN,
-		WorkingDirectory:    m.WorkingDirectory,
-		Description:         m.Description,
-		CreatedAt:           m.CreatedAt,
-		UpdatedAt:           m.UpdatedAt,
-		RunRoleSetup:        m.RunRoleSetup,
-		RunRoleCheckedAt:    m.RunRoleCheckedAt,
-		RunRoleAccountID:    m.RunRoleAccountID,
-		VCSRepo:             m.VCSRepo,
-		TriggerPatterns:     m.TriggerPatterns,
-		FileTriggersEnabled: m.FileTriggersEnabled,
-		SpeculativeEnabled:  m.SpeculativeEnabled,
-		AutoApply:           m.AutoApply,
-		PlanAssumeRoleARNs:  m.PlanAssumeRoleARNs,
-		PlanSecretARNs:      m.PlanSecretARNs,
-		PlanRoleARN:         m.PlanRoleARN,
-		ProjectID:           m.ProjectID,
+		WorkspaceID:                   m.WorkspaceID,
+		Name:                          m.Name,
+		Engine:                        m.Engine,
+		EngineVersion:                 m.EngineVersion,
+		RunRoleARN:                    m.RunRoleARN,
+		WorkingDirectory:              m.WorkingDirectory,
+		Description:                   m.Description,
+		CreatedAt:                     m.CreatedAt,
+		UpdatedAt:                     m.UpdatedAt,
+		RunRoleSetup:                  m.RunRoleSetup,
+		RunRoleCheckedAt:              m.RunRoleCheckedAt,
+		RunRoleAccountID:              m.RunRoleAccountID,
+		VCSRepo:                       m.VCSRepo,
+		TriggerPatterns:               m.TriggerPatterns,
+		FileTriggersEnabled:           m.FileTriggersEnabled,
+		SpeculativeEnabled:            m.SpeculativeEnabled,
+		AutoApply:                     m.AutoApply,
+		PlanAssumeRoleARNs:            m.PlanAssumeRoleARNs,
+		PlanSecretARNs:                m.PlanSecretARNs,
+		PlanRoleARN:                   m.PlanRoleARN,
+		ProjectID:                     m.ProjectID,
+		MaxConcurrentSpeculativePlans: m.MaxConcurrentSpeculativePlans,
 	}
 }
 
@@ -141,6 +143,10 @@ func (d *workspaceDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 				Computed:            true,
 				ElementType:         types.StringType,
 				MarkdownDescription: "Secrets Manager ARN patterns whose values a plan session may read.",
+			},
+			"max_concurrent_speculative_plans": schema.Int64Attribute{
+				Computed:            true,
+				MarkdownDescription: "How many plan only runs may execute on this workspace at once, or null when they are not capped.",
 			},
 			"plan_role_arn": schema.StringAttribute{
 				Computed:            true,

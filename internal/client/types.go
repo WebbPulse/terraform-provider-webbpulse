@@ -15,73 +15,76 @@ type RunRoleSetup struct {
 // empty from an API that predates projects, which a caller reads as the default
 // project.
 type Workspace struct {
-	WorkspaceID           string       `json:"workspace_id"`
-	Name                  string       `json:"name"`
-	Engine                string       `json:"engine"`
-	EngineVersion         string       `json:"engine_version"`
-	RunRoleARN            *string      `json:"run_role_arn"`
-	WorkingDirectory      string       `json:"working_directory"`
-	Description           string       `json:"description"`
-	CreatedAt             string       `json:"created_at"`
-	UpdatedAt             *string      `json:"updated_at"`
-	RunRoleSetup          RunRoleSetup `json:"run_role_setup"`
-	RunRoleCheckedAt      *string      `json:"run_role_checked_at"`
-	RunRoleAccountID      *string      `json:"run_role_account_id"`
-	VCSRepo               *string      `json:"vcs_repo"`
-	TrackedBranch         *string      `json:"tracked_branch"`
-	TriggerPatterns       []string     `json:"trigger_patterns"`
-	SpeculativePlans      *bool        `json:"speculative_plans"`
-	FileTriggersEnabled   *bool        `json:"file_triggers_enabled"`
-	PRPlansIgnoreTriggers *bool        `json:"pr_plans_ignore_triggers"`
-	VCSRepositoryID       *string      `json:"vcs_repository_id"`
-	VCSInstallationID     *string      `json:"vcs_installation_id"`
-	PlanAssumeRoleARNs    []string     `json:"plan_assume_role_arns"`
-	PlanSecretARNs        []string     `json:"plan_secret_arns"`
-	PlanRoleARN           *string      `json:"plan_role_arn"`
-	AutoApply             *bool        `json:"auto_apply"`
-	ProjectID             string       `json:"project_id"`
+	WorkspaceID                   string       `json:"workspace_id"`
+	Name                          string       `json:"name"`
+	Engine                        string       `json:"engine"`
+	EngineVersion                 string       `json:"engine_version"`
+	RunRoleARN                    *string      `json:"run_role_arn"`
+	WorkingDirectory              string       `json:"working_directory"`
+	Description                   string       `json:"description"`
+	CreatedAt                     string       `json:"created_at"`
+	UpdatedAt                     *string      `json:"updated_at"`
+	RunRoleSetup                  RunRoleSetup `json:"run_role_setup"`
+	RunRoleCheckedAt              *string      `json:"run_role_checked_at"`
+	RunRoleAccountID              *string      `json:"run_role_account_id"`
+	VCSRepo                       *string      `json:"vcs_repo"`
+	TrackedBranch                 *string      `json:"tracked_branch"`
+	TriggerPatterns               []string     `json:"trigger_patterns"`
+	SpeculativePlans              *bool        `json:"speculative_plans"`
+	FileTriggersEnabled           *bool        `json:"file_triggers_enabled"`
+	PRPlansIgnoreTriggers         *bool        `json:"pr_plans_ignore_triggers"`
+	VCSRepositoryID               *string      `json:"vcs_repository_id"`
+	VCSInstallationID             *string      `json:"vcs_installation_id"`
+	PlanAssumeRoleARNs            []string     `json:"plan_assume_role_arns"`
+	PlanSecretARNs                []string     `json:"plan_secret_arns"`
+	PlanRoleARN                   *string      `json:"plan_role_arn"`
+	AutoApply                     *bool        `json:"auto_apply"`
+	ProjectID                     string       `json:"project_id"`
+	MaxConcurrentSpeculativePlans *int64       `json:"max_concurrent_speculative_plans"`
 }
 
 // WorkspaceCreate is the body of a workspace create.
 type WorkspaceCreate struct {
-	Name                  string   `json:"name"`
-	Engine                string   `json:"engine,omitempty"`
-	EngineVersion         string   `json:"engine_version"`
-	RunRoleARN            *string  `json:"run_role_arn,omitempty"`
-	WorkingDirectory      string   `json:"working_directory,omitempty"`
-	Description           string   `json:"description,omitempty"`
-	VCSRepo               *string  `json:"vcs_repo,omitempty"`
-	TrackedBranch         *string  `json:"tracked_branch,omitempty"`
-	TriggerPatterns       []string `json:"trigger_patterns,omitempty"`
-	SpeculativePlans      *bool    `json:"speculative_plans,omitempty"`
-	FileTriggersEnabled   *bool    `json:"file_triggers_enabled,omitempty"`
-	PRPlansIgnoreTriggers *bool    `json:"pr_plans_ignore_triggers,omitempty"`
-	PlanAssumeRoleARNs    []string `json:"plan_assume_role_arns,omitempty"`
-	PlanSecretARNs        []string `json:"plan_secret_arns,omitempty"`
-	PlanRoleARN           *string  `json:"plan_role_arn,omitempty"`
-	AutoApply             *bool    `json:"auto_apply,omitempty"`
-	ProjectID             string   `json:"project_id,omitempty"`
+	Name                          string   `json:"name"`
+	Engine                        string   `json:"engine,omitempty"`
+	EngineVersion                 string   `json:"engine_version"`
+	RunRoleARN                    *string  `json:"run_role_arn,omitempty"`
+	WorkingDirectory              string   `json:"working_directory,omitempty"`
+	Description                   string   `json:"description,omitempty"`
+	VCSRepo                       *string  `json:"vcs_repo,omitempty"`
+	TrackedBranch                 *string  `json:"tracked_branch,omitempty"`
+	TriggerPatterns               []string `json:"trigger_patterns,omitempty"`
+	SpeculativePlans              *bool    `json:"speculative_plans,omitempty"`
+	FileTriggersEnabled           *bool    `json:"file_triggers_enabled,omitempty"`
+	PRPlansIgnoreTriggers         *bool    `json:"pr_plans_ignore_triggers,omitempty"`
+	PlanAssumeRoleARNs            []string `json:"plan_assume_role_arns,omitempty"`
+	PlanSecretARNs                []string `json:"plan_secret_arns,omitempty"`
+	PlanRoleARN                   *string  `json:"plan_role_arn,omitempty"`
+	AutoApply                     *bool    `json:"auto_apply,omitempty"`
+	ProjectID                     string   `json:"project_id,omitempty"`
+	MaxConcurrentSpeculativePlans *int64   `json:"max_concurrent_speculative_plans,omitempty"`
 }
 
-// WorkspaceUpdate omits nil fields; a pointer to a nil string or a nil slice
+// WorkspaceUpdate omits nil fields; a pointer to a nil string, number or slice
 // clears a nullable field.
 type WorkspaceUpdate struct {
-	Engine                *string   `json:"engine,omitempty"`
-	EngineVersion         *string   `json:"engine_version,omitempty"`
-	RunRoleARN            **string  `json:"run_role_arn,omitempty"`
-	WorkingDirectory      **string  `json:"working_directory,omitempty"`
-	Description           **string  `json:"description,omitempty"`
-	VCSRepo               **string  `json:"vcs_repo,omitempty"`
-	TrackedBranch         **string  `json:"tracked_branch,omitempty"`
-	TriggerPatterns       *[]string `json:"trigger_patterns,omitempty"`
-	SpeculativePlans      *bool     `json:"speculative_plans,omitempty"`
-	FileTriggersEnabled   *bool     `json:"file_triggers_enabled,omitempty"`
-	PRPlansIgnoreTriggers *bool     `json:"pr_plans_ignore_triggers,omitempty"`
-	PlanAssumeRoleARNs    *[]string `json:"plan_assume_role_arns,omitempty"`
-	PlanSecretARNs        *[]string `json:"plan_secret_arns,omitempty"`
-	PlanRoleARN           **string  `json:"plan_role_arn,omitempty"`
-	AutoApply             *bool     `json:"auto_apply,omitempty"`
-	ProjectID             *string   `json:"project_id,omitempty"`
+	Engine                        *string   `json:"engine,omitempty"`
+	EngineVersion                 *string   `json:"engine_version,omitempty"`
+	RunRoleARN                    **string  `json:"run_role_arn,omitempty"`
+	WorkingDirectory              **string  `json:"working_directory,omitempty"`
+	Description                   **string  `json:"description,omitempty"`
+	VCSRepo                       **string  `json:"vcs_repo,omitempty"`
+	TrackedBranch                 **string  `json:"tracked_branch,omitempty"`
+	TriggerPatterns               *[]string `json:"trigger_patterns,omitempty"`
+	SpeculativePlans              *bool     `json:"speculative_plans,omitempty"`
+	FileTriggersEnabled           *bool     `json:"file_triggers_enabled,omitempty"`
+	PRPlansIgnoreTriggers         *bool     `json:"pr_plans_ignore_triggers,omitempty"`
+	PlanAssumeRoleARNs            *[]string `json:"plan_assume_role_arns,omitempty"`
+	PlanSecretARNs                *[]string `json:"plan_secret_arns,omitempty"`
+	PlanRoleARN                   **string  `json:"plan_role_arn,omitempty"`
+	AutoApply                     *bool     `json:"auto_apply,omitempty"`
+	ProjectID                     *string   `json:"project_id,omitempty"`
+	MaxConcurrentSpeculativePlans **int64   `json:"max_concurrent_speculative_plans,omitempty"`
 }
 
 // WorkspaceList is the envelope every workspace listing returns.
