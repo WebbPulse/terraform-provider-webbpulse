@@ -51,6 +51,7 @@ func applyWorkspace(ctx context.Context, from *client.Workspace, into *workspace
 	into.PlanRoleARN = optionalString(from.PlanRoleARN)
 	into.AutoApply = types.BoolValue(from.AutoApply != nil && *from.AutoApply)
 	into.ProjectID = types.StringValue(projectIDOrDefault(from.ProjectID))
+	into.MaxConcurrentSpeculativePlans = types.Int64PointerValue(from.MaxConcurrentSpeculativePlans)
 	return diags
 }
 
