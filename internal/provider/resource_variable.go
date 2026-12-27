@@ -6,20 +6,24 @@ import (
 	"strings"
 
 	"github.com/WebbPulse/terraform-provider-webbpulse/internal/client"
+	"github.com/hashicorp/terraform-plugin-framework-validators/resourcevalidator"
 	"github.com/hashicorp/terraform-plugin-framework/diag"
+	"github.com/hashicorp/terraform-plugin-framework/path"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/stringplanmodifier"
+	"github.com/hashicorp/terraform-plugin-framework/tfsdk"
 	"github.com/hashicorp/terraform-plugin-framework/types"
 )
 
 var (
-	_ resource.Resource                = (*variableResource)(nil)
-	_ resource.ResourceWithConfigure   = (*variableResource)(nil)
-	_ resource.ResourceWithImportState = (*variableResource)(nil)
+	_ resource.Resource                     = (*variableResource)(nil)
+	_ resource.ResourceWithConfigure        = (*variableResource)(nil)
+	_ resource.ResourceWithImportState      = (*variableResource)(nil)
+	_ resource.ResourceWithConfigValidators = (*variableResource)(nil)
 )
 
 type variableResource struct {
@@ -30,15 +34,17 @@ type variableResource struct {
 func NewVariableResource() resource.Resource { return &variableResource{} }
 
 type variableModel struct {
-	WorkspaceID types.String `tfsdk:"workspace_id"`
-	Key         types.String `tfsdk:"key"`
-	Value       types.String `tfsdk:"value"`
-	Category    types.String `tfsdk:"category"`
-	Sensitive   types.Bool   `tfsdk:"sensitive"`
-	HCL         types.Bool   `tfsdk:"hcl"`
-	Description types.String `tfsdk:"description"`
-	CreatedAt   types.String `tfsdk:"created_at"`
-	UpdatedAt   types.String `tfsdk:"updated_at"`
+	WorkspaceID    types.String `tfsdk:"workspace_id"`
+	Key            types.String `tfsdk:"key"`
+	Value          types.String `tfsdk:"value"`
+	ValueWO        types.String `tfsdk:"value_wo"`
+	ValueWOVersion types.Int64  `tfsdk:"value_wo_version"`
+	Category       types.String `tfsdk:"category"`
+	Sensitive      types.Bool   `tfsdk:"sensitive"`
+	HCL            types.Bool   `tfsdk:"hcl"`
+	Description    types.String `tfsdk:"description"`
+	CreatedAt      types.String `tfsdk:"created_at"`
+	UpdatedAt      types.String `tfsdk:"updated_at"`
 }
 
 // Metadata sets the type name of the variable resource.
@@ -50,8 +56,9 @@ func (r *variableResource) Metadata(_ context.Context, req resource.MetadataRequ
 func (r *variableResource) Schema(_ context.Context, _ resource.SchemaRequest, resp *resource.SchemaResponse) {
 	resp.Schema = schema.Schema{
 		MarkdownDescription: "One variable on one workspace. The API never returns a sensitive value, so the " +
-			"provider keeps the configured value in state and cannot detect a sensitive value changed outside " +
-			"Terraform.",
+			"provider keeps the configured `value` in state and cannot detect a sensitive value changed outside " +
+			"Terraform. Set `value_wo` and `value_wo_version` instead of `value` to keep the value out of the plan " +
+			"and the state altogether; that needs Terraform 1.11 or later.",
 		Attributes: map[string]schema.Attribute{
 			"workspace_id": schema.StringAttribute{
 				Required:            true,
@@ -64,10 +71,25 @@ func (r *variableResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				PlanModifiers:       []planmodifier.String{stringplanmodifier.RequiresReplace()},
 			},
 			"value": schema.StringAttribute{
-				Required:  true,
+				Optional:  true,
 				Sensitive: true,
-				MarkdownDescription: "The variable value. Marked sensitive at the schema level so it is never " +
-					"printed, whatever `sensitive` is set to.",
+				MarkdownDescription: "The variable value, stored in Terraform state. Marked sensitive at the schema " +
+					"level so it is never printed, whatever `sensitive` is set to. Exactly one of `value` and " +
+					"`value_wo` must be set.",
+			},
+			"value_wo": schema.StringAttribute{
+				Optional:  true,
+				Sensitive: true,
+				WriteOnly: true,
+				MarkdownDescription: "The variable value as a write-only argument: sent to the API on create and " +
+					"whenever `value_wo_version` changes, and never stored in the plan or the state. Needs Terraform " +
+					"1.11 or later and `value_wo_version`. Exactly one of `value` and `value_wo` must be set.",
+			},
+			"value_wo_version": schema.Int64Attribute{
+				Optional: true,
+				MarkdownDescription: "A version for `value_wo`, kept in state since the value itself is not. Terraform " +
+					"cannot see a change to a write-only value, so change this to send a new `value_wo`. Required " +
+					"with `value_wo`, and only with it.",
 			},
 			"category": schema.StringAttribute{
 				Optional: true,
@@ -110,6 +132,15 @@ func (r *variableResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 	}
 }
 
+// ConfigValidators makes value and value_wo mutually exclusive and ties
+// value_wo_version to value_wo.
+func (r *variableResource) ConfigValidators(context.Context) []resource.ConfigValidator {
+	return []resource.ConfigValidator{
+		resourcevalidator.ExactlyOneOf(path.MatchRoot("value"), path.MatchRoot("value_wo")),
+		resourcevalidator.RequiredTogether(path.MatchRoot("value_wo"), path.MatchRoot("value_wo_version")),
+	}
+}
+
 // Configure stores the shared API client on the variable resource.
 func (r *variableResource) Configure(_ context.Context, req resource.ConfigureRequest, resp *resource.ConfigureResponse) {
 	configureClient(req.ProviderData, &r.client, &resp.Diagnostics)
@@ -140,7 +171,7 @@ func (r *variableResource) Create(ctx context.Context, req resource.CreateReques
 		return
 	}
 
-	r.write(ctx, plan, &resp.Diagnostics, func(state variableModel) {
+	r.write(ctx, plan, req.Config, &resp.Diagnostics, func(state variableModel) {
 		resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	})
 }
@@ -174,7 +205,7 @@ func (r *variableResource) Update(ctx context.Context, req resource.UpdateReques
 	if resp.Diagnostics.HasError() {
 		return
 	}
-	r.write(ctx, plan, &resp.Diagnostics, func(state variableModel) {
+	r.write(ctx, plan, req.Config, &resp.Diagnostics, func(state variableModel) {
 		resp.Diagnostics.Append(resp.State.Set(ctx, &state)...)
 	})
 }
@@ -228,19 +259,18 @@ func (r *variableResource) ImportState(ctx context.Context, req resource.ImportS
 }
 
 // write sends one variable to the PUT route, which upserts, and hands the
-// resulting state to onSuccess.
+// resulting state to onSuccess. The state never carries value_wo.
 func (r *variableResource) write(
 	ctx context.Context,
 	plan variableModel,
+	config tfsdk.Config,
 	diags *diag.Diagnostics,
 	onSuccess func(variableModel),
 ) {
-	body := client.VariableWrite{
-		Value:       plan.Value.ValueString(),
-		Category:    plan.Category.ValueString(),
-		Sensitive:   plan.Sensitive.ValueBool(),
-		HCL:         plan.HCL.ValueBool(),
-		Description: plan.Description.ValueString(),
+	body, bodyDiags := variableWriteBody(ctx, plan, config)
+	diags.Append(bodyDiags...)
+	if diags.HasError() {
+		return
 	}
 
 	stored, err := r.client.PutVariable(ctx, plan.WorkspaceID.ValueString(), plan.Key.ValueString(), body)
@@ -254,14 +284,50 @@ func (r *variableResource) write(
 	onSuccess(state)
 }
 
+// variableWriteBody builds the PUT body for a planned variable. A variable
+// managed through value_wo, which value_wo_version marks, takes its value from
+// the configuration, since Terraform always plans a write-only value as null.
+func variableWriteBody(ctx context.Context, plan variableModel, config tfsdk.Config) (client.VariableWrite, diag.Diagnostics) {
+	body := client.VariableWrite{
+		Value:       plan.Value.ValueString(),
+		Category:    plan.Category.ValueString(),
+		Sensitive:   plan.Sensitive.ValueBool(),
+		HCL:         plan.HCL.ValueBool(),
+		Description: plan.Description.ValueString(),
+	}
+	if plan.ValueWOVersion.IsNull() {
+		return body, nil
+	}
+
+	var writeOnly types.String
+	diags := config.GetAttribute(ctx, path.Root("value_wo"), &writeOnly)
+	if diags.HasError() {
+		return body, diags
+	}
+	if writeOnly.IsNull() || writeOnly.IsUnknown() {
+		diags.AddAttributeError(
+			path.Root("value_wo"),
+			"Missing write-only value",
+			"value_wo_version is set, so the value must come from value_wo, but the configuration has no "+
+				"known value_wo. Set value_wo to a value known at apply time.",
+		)
+		return body, diags
+	}
+	body.Value = writeOnly.ValueString()
+	return body, diags
+}
+
 // applyVariable copies one API variable onto a state model. The value is taken
 // from the response only when the API returned one: a sensitive value always
 // comes back null, and overwriting the configured value with null would show a
-// permanent diff on every plan.
+// permanent diff on every plan. A variable managed through value_wo, which
+// value_wo_version marks, never takes the value, so a non-sensitive value the
+// API does return stays out of state too.
 func applyVariable(from *client.Variable, into *variableModel) {
 	into.WorkspaceID = types.StringValue(from.WorkspaceID)
 	into.Key = types.StringValue(from.Key)
-	if !from.Sensitive && from.Value != nil {
+	into.ValueWO = types.StringNull()
+	if into.ValueWOVersion.IsNull() && !from.Sensitive && from.Value != nil {
 		into.Value = types.StringValue(*from.Value)
 	}
 	into.Category = types.StringValue(from.Category)
