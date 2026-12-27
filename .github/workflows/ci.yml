@@ -43,7 +43,12 @@ jobs:
         run: go build ./...
       - name: vet
         run: go vet ./...
+      - name: install terraform
+        id: terraform
+        uses: ./.github/actions/install-terraform
       - name: test
+        env:
+          TF_ACC_TERRAFORM_PATH: ${{ steps.terraform.outputs.path }}
         run: go test -race ./...
 
   lint:

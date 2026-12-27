@@ -408,7 +408,10 @@ The role lives in WebbPulse-Terraform `terraform/provider_acceptance.tf`.
 
 The `*Lifecycle` tests drive the same flows through real Terraform plans
 against an in-memory fake API, so they run in `go test ./...` with no
-credentials.
+credentials. They need a Terraform CLI: CI installs the version and SHA-256
+pinned in `.github/actions/install-terraform` and passes it as
+`TF_ACC_TERRAFORM_PATH`. Locally they use `terraform` from your `PATH`, and
+download the latest release if there is none.
 
 ## Releases
 
