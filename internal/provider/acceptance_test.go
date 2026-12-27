@@ -623,6 +623,72 @@ data "webbpulse_workspace" "test" {
 	})
 }
 
+// TestAccWorkspaceRunAPITokenScopes checks a workspace with no grant plans no
+// diff, then sets, imports, leaves out and clears run_api_token_scopes against
+// a live API. Changing the grant needs an admin key.
+func TestAccWorkspaceRunAPITokenScopes(t *testing.T) {
+	testAccPreCheck(t)
+
+	name := testAccName("runapiscopes")
+	const address = "webbpulse_workspace.test"
+	config := func(scopes string) string {
+		return fmt.Sprintf(`
+resource "webbpulse_workspace" "test" {
+  name           = %q
+  engine_version = "1.9.8"
+%s
+}
+`, name, scopes)
+	}
+	noChange := resource.ConfigPlanChecks{
+		PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(address, plancheck.ResourceActionNoop)},
+	}
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		PreCheck:                 func() { testAccPreCheck(t) },
+		Steps: []resource.TestStep{
+			{
+				Config: config(""),
+				Check:  resource.TestCheckResourceAttr(address, "run_api_token_scopes.#", "0"),
+			},
+			{
+				Config:           config(""),
+				ConfigPlanChecks: noChange,
+			},
+			{
+				Config: config(`  run_api_token_scopes = ["workspaces:read"]`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(address, "run_api_token_scopes.#", "1"),
+					resource.TestCheckTypeSetElemAttr(address, "run_api_token_scopes.*", "workspaces:read"),
+				),
+			},
+			{
+				ResourceName:                         address,
+				ImportState:                          true,
+				ImportStateVerify:                    true,
+				ImportStateVerifyIdentifierAttribute: "workspace_id",
+				ImportStateIdFunc: func(state *terraform.State) (string, error) {
+					rs, ok := state.RootModule().Resources[address]
+					if !ok {
+						return "", fmt.Errorf("the workspace is not in state")
+					}
+					return rs.Primary.Attributes["workspace_id"], nil
+				},
+			},
+			{
+				Config:           config(""),
+				ConfigPlanChecks: noChange,
+				Check:            resource.TestCheckResourceAttr(address, "run_api_token_scopes.#", "1"),
+			},
+			{
+				Config: config(`  run_api_token_scopes = []`),
+				Check:  resource.TestCheckResourceAttr(address, "run_api_token_scopes.#", "0"),
+			},
+		},
+	})
+}
+
 // TestAccWorkspacePlanRoleARN sets, changes, removes, re-sets and imports
 // plan_role_arn against a live API, reading it back through the data source.
 // The roles do not exist, which the API does not require.

@@ -25,6 +25,8 @@ func applyWorkspace(ctx context.Context, from *client.Workspace, into *workspace
 	diags.Append(arnDiags...)
 	secretARNs, secretDiags := stringSetFromAPI(ctx, from.PlanSecretARNs)
 	diags.Append(secretDiags...)
+	runAPIScopes, scopeDiags := stringSetFromAPI(ctx, from.RunAPITokenScopes)
+	diags.Append(scopeDiags...)
 	if diags.HasError() {
 		return diags
 	}
@@ -52,6 +54,7 @@ func applyWorkspace(ctx context.Context, from *client.Workspace, into *workspace
 	into.AutoApply = types.BoolValue(from.AutoApply != nil && *from.AutoApply)
 	into.ProjectID = types.StringValue(projectIDOrDefault(from.ProjectID))
 	into.MaxConcurrentSpeculativePlans = types.Int64PointerValue(from.MaxConcurrentSpeculativePlans)
+	into.RunAPITokenScopes = runAPIScopes
 	return diags
 }
 

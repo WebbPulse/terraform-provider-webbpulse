@@ -41,6 +41,7 @@ type Workspace struct {
 	AutoApply                     *bool        `json:"auto_apply"`
 	ProjectID                     string       `json:"project_id"`
 	MaxConcurrentSpeculativePlans *int64       `json:"max_concurrent_speculative_plans"`
+	RunAPITokenScopes             []string     `json:"run_api_token_scopes"`
 }
 
 // WorkspaceCreate is the body of a workspace create.
@@ -85,6 +86,7 @@ type WorkspaceUpdate struct {
 	AutoApply                     *bool     `json:"auto_apply,omitempty"`
 	ProjectID                     *string   `json:"project_id,omitempty"`
 	MaxConcurrentSpeculativePlans **int64   `json:"max_concurrent_speculative_plans,omitempty"`
+	RunAPITokenScopes             *[]string `json:"run_api_token_scopes,omitempty"`
 }
 
 // WorkspaceList is the envelope every workspace listing returns.
