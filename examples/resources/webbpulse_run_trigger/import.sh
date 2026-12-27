@@ -1,0 +1,1 @@
+terraform import webbpulse_run_trigger.network_to_app ws-01JABCDEF0123456789ABCDEF/rt-01JABCDEF0123456789ABCDEFG

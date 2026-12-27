@@ -135,6 +135,7 @@ func TestResourceTypeNames(t *testing.T) {
 		"webbpulse_registry_module":                false,
 		"webbpulse_registry_provider":              false,
 		"webbpulse_workspace_remote_state_sharing": false,
+		"webbpulse_run_trigger":                    false,
 	}
 
 	for _, newResource := range New("test")().(interface {

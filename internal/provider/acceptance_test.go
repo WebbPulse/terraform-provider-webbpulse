@@ -859,3 +859,87 @@ resource "webbpulse_project" "taken" {
 		},
 	})
 }
+
+// TestAccRunTrigger creates a run trigger between two workspaces against a live
+// API, replaces and then removes its watched outputs in place, and imports it.
+// The downstream needs a connected repository, so it skips without one.
+func TestAccRunTrigger(t *testing.T) {
+	testAccPreCheck(t)
+	repo := os.Getenv(EnvAccVCSRepo)
+	if repo == "" {
+		t.Skipf("the run trigger acceptance test needs %s, a repository the environment's GitHub App is installed on", EnvAccVCSRepo)
+	}
+
+	upstream := testAccName("rtup")
+	downstream := testAccName("rtdown")
+	const address = "webbpulse_run_trigger.test"
+	config := func(watched string) string {
+		return fmt.Sprintf(`
+resource "webbpulse_workspace" "upstream" {
+  name           = %q
+  engine_version = "1.9.8"
+}
+
+resource "webbpulse_workspace" "downstream" {
+  name           = %q
+  engine_version = "1.9.8"
+  vcs_repo {
+    identifier = %q
+  }
+}
+
+resource "webbpulse_run_trigger" "test" {
+  upstream_workspace_id   = webbpulse_workspace.upstream.workspace_id
+  downstream_workspace_id = webbpulse_workspace.downstream.workspace_id
+%s
+}
+`, upstream, downstream, repo, watched)
+	}
+
+	resource.Test(t, resource.TestCase{
+		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
+		Steps: []resource.TestStep{
+			{
+				Config: config(`  watched_outputs = ["vpc_id", "subnet_ids"]`),
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestMatchResourceAttr(address, "id", regexp.MustCompile(`^rt-`)),
+					resource.TestCheckResourceAttrPair(address, "upstream_workspace_id", "webbpulse_workspace.upstream", "workspace_id"),
+					resource.TestCheckResourceAttrPair(address, "downstream_workspace_id", "webbpulse_workspace.downstream", "workspace_id"),
+					resource.TestCheckResourceAttr(address, "watched_outputs.#", "2"),
+					resource.TestCheckTypeSetElemAttr(address, "watched_outputs.*", "vpc_id"),
+					resource.TestCheckResourceAttrSet(address, "created_at"),
+				),
+			},
+			{
+				Config: config(`  watched_outputs = ["cluster_arn"]`),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(address, plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.ComposeAggregateTestCheckFunc(
+					resource.TestCheckResourceAttr(address, "watched_outputs.#", "1"),
+					resource.TestCheckTypeSetElemAttr(address, "watched_outputs.*", "cluster_arn"),
+					resource.TestCheckResourceAttrSet(address, "updated_at"),
+				),
+			},
+			{
+				Config: config(""),
+				ConfigPlanChecks: resource.ConfigPlanChecks{
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(address, plancheck.ResourceActionUpdate)},
+				},
+				Check: resource.TestCheckNoResourceAttr(address, "watched_outputs.#"),
+			},
+			{
+				ResourceName:      address,
+				ImportState:       true,
+				ImportStateVerify: true,
+				ImportStateIdFunc: func(state *terraform.State) (string, error) {
+					rs, ok := state.RootModule().Resources[address]
+					if !ok {
+						return "", fmt.Errorf("the run trigger is not in state")
+					}
+					return rs.Primary.Attributes["upstream_workspace_id"] + "/" + rs.Primary.ID, nil
+				},
+			},
+		},
+	})
+}
