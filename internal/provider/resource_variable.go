@@ -81,8 +81,10 @@ func (r *variableResource) Schema(_ context.Context, _ resource.SchemaRequest, r
 				Optional:  true,
 				Sensitive: true,
 				WriteOnly: true,
-				MarkdownDescription: "The variable value as a write-only argument: sent to the API on create and " +
-					"whenever `value_wo_version` changes, and never stored in the plan or the state. Needs Terraform " +
+				MarkdownDescription: "The variable value as a write-only argument, never stored in this resource's " +
+					"plan or state. Every create and in-place update sends the configured value, and a changed value " +
+					"alone plans nothing, so change `value_wo_version` with it. Feed it from an ephemeral variable or " +
+					"resource: Terraform records an ordinary input variable in a saved plan file. Needs Terraform " +
 					"1.11 or later and `value_wo_version`. Exactly one of `value` and `value_wo` must be set.",
 			},
 			"value_wo_version": schema.Int64Attribute{

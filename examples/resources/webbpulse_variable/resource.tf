@@ -12,6 +12,13 @@ resource "webbpulse_variable" "regions" {
   hcl          = true
 }
 
+variable "cloudflare_api_token" {
+  description = "Cloudflare API token, kept out of plan and state files."
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+}
+
 resource "webbpulse_variable" "cloudflare_api_token" {
   workspace_id     = webbpulse_workspace.example.workspace_id
   key              = "CLOUDFLARE_API_TOKEN"

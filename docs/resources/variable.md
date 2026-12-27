@@ -27,6 +27,13 @@ resource "webbpulse_variable" "regions" {
   hcl          = true
 }
 
+variable "cloudflare_api_token" {
+  description = "Cloudflare API token, kept out of plan and state files."
+  type        = string
+  sensitive   = true
+  ephemeral   = true
+}
+
 resource "webbpulse_variable" "cloudflare_api_token" {
   workspace_id     = webbpulse_workspace.example.workspace_id
   key              = "CLOUDFLARE_API_TOKEN"
@@ -52,7 +59,7 @@ resource "webbpulse_variable" "cloudflare_api_token" {
 - `hcl` (Boolean) Whether `value` is an HCL expression, such as a list or a map, rather than a literal string. Only a `terraform` category variable can be HCL, and the API refuses an expression that cannot parse. Changing it updates the variable in place.
 - `sensitive` (Boolean) Whether the value is sealed at rest and withheld from every read. A sensitive value cannot be imported, since the API will not return it.
 - `value` (String, Sensitive) The variable value, stored in Terraform state. Marked sensitive at the schema level so it is never printed, whatever `sensitive` is set to. Exactly one of `value` and `value_wo` must be set.
-- `value_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The variable value as a write-only argument: sent to the API on create and whenever `value_wo_version` changes, and never stored in the plan or the state. Needs Terraform 1.11 or later and `value_wo_version`. Exactly one of `value` and `value_wo` must be set.
+- `value_wo` (String, Sensitive, [Write-only](https://developer.hashicorp.com/terraform/language/resources/ephemeral#write-only-arguments)) The variable value as a write-only argument, never stored in this resource's plan or state. Every create and in-place update sends the configured value, and a changed value alone plans nothing, so change `value_wo_version` with it. Feed it from an ephemeral variable or resource: Terraform records an ordinary input variable in a saved plan file. Needs Terraform 1.11 or later and `value_wo_version`. Exactly one of `value` and `value_wo` must be set.
 - `value_wo_version` (Number) A version for `value_wo`, kept in state since the value itself is not. Terraform cannot see a change to a write-only value, so change this to send a new `value_wo`. Required with `value_wo`, and only with it.
 
 ### Read-Only

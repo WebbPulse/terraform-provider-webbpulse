@@ -414,9 +414,18 @@ resource "webbpulse_variable" "plain" {
 					tfresource.TestCheckResourceAttr("webbpulse_variable.plain", "value_wo_version", "2"),
 				),
 			},
+			{
+				Config: config(second, 2, `  description = "edited"`),
+				ConfigPlanChecks: tfresource.ConfigPlanChecks{PreApply: []plancheck.PlanCheck{
+					plancheck.ExpectResourceAction("webbpulse_variable.secret", plancheck.ResourceActionUpdate),
+					absent,
+				}},
+				ConfigStateChecks: []statecheck.StateCheck{absent},
+				Check:             stored(second),
+			},
 		},
 	})
-	if api.puts != 6 {
-		t.Errorf("PUT count = %d, want 6", api.puts)
+	if api.puts != 7 {
+		t.Errorf("PUT count = %d, want 7", api.puts)
 	}
 }
