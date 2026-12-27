@@ -294,7 +294,9 @@ that would lead an apply back to its own workspace is refused: both are a 422
 most 20 others, and one pair at most once: both are a 409 (`RUN_TRIGGER_LIMIT`,
 `RUN_TRIGGER_DUPLICATE`). Writes need `workspaces:write` with a recent login,
 which a `wpk_` key passes, and create and update also need `runs:write`. A run's
-API token reaches only its own workspace on both ends.
+API token without `workspaces:factory` is refused every trigger write, and since
+`runs:write` is not a scope a workspace can grant its runs, one with it can delete
+a trigger but not create or update one. Use a `wpk_` key for those.
 
 ```sh
 terraform import webbpulse_run_trigger.network_to_app ws-01JABCDEF0123456789ABCDEF/rt-01JABCDEF0123456789ABCDEFG
