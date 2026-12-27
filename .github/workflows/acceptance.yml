@@ -41,10 +41,8 @@ jobs:
           cache: true
 
       - name: Set up Terraform
-        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
-        with:
-          terraform_version: 1.13.3
-          terraform_wrapper: false
+        id: terraform
+        uses: ./.github/actions/install-terraform
 
       - name: Assume the acceptance role
         uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
@@ -122,6 +120,7 @@ jobs:
       - name: Run the acceptance tests
         env:
           TF_ACC: "1"
+          TF_ACC_TERRAFORM_PATH: ${{ steps.terraform.outputs.path }}
           WEBBPULSE_TF_HOST: ${{ vars.ACCEPTANCE_HOST }}
           WEBBPULSE_TF_ACC_VCS_REPO: ${{ vars.ACCEPTANCE_VCS_REPO }}
           WEBBPULSE_TF_ACC_REGISTRY_PROVIDER: ${{ vars.ACCEPTANCE_REGISTRY_PROVIDER }}
