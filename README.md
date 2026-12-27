@@ -1,7 +1,7 @@
 # terraform-provider-webbpulse
 
 Terraform provider for the WebbPulse Terraform control plane. It manages
-projects, workspaces with their variables and run notifications, private
+projects, workspaces with their variables, run notifications and run triggers, private
 registry modules and providers, and reads a workspace's run role check. Per
 resource reference lives in `docs/`, generated with `tfplugindocs generate` from the
 schema and `examples/`.
@@ -275,6 +275,29 @@ whose message never quotes the URL.
 
 ```sh
 terraform import webbpulse_notification_configuration.slack ws-01JABCDEF0123456789ABCDEF/nc-01JABCDEF0123456789ABCDEFG
+```
+
+### `webbpulse_run_trigger`
+
+Creates, reads, updates and deletes one run trigger, like `tfe_run_trigger` but
+declared on the upstream side. An apply on `upstream_workspace_id` that changes
+one of `watched_outputs` queues a run on `downstream_workspace_id`, which plans
+the newest commit of its tracked branch; while one triggered run is waiting,
+later triggers fold into it. Leave `watched_outputs` unset to fire on any output
+change; set, it holds 1 to 50 output names. Changing `watched_outputs` updates
+the trigger in place, and removing it sends an explicit null. Changing either
+workspace replaces the trigger. Imports by `<upstream_workspace_id>/<trigger_id>`.
+
+The downstream needs a connected repository and tracked branch, and a trigger
+that would lead an apply back to its own workspace is refused: both are a 422
+(`RUN_TRIGGER_DOWNSTREAM_INVALID`, `RUN_TRIGGER_CYCLE`). A workspace triggers at
+most 20 others, and one pair at most once: both are a 409 (`RUN_TRIGGER_LIMIT`,
+`RUN_TRIGGER_DUPLICATE`). Writes need `workspaces:write` with a recent login,
+which a `wpk_` key passes, and create and update also need `runs:write`. A run's
+API token reaches only its own workspace on both ends.
+
+```sh
+terraform import webbpulse_run_trigger.network_to_app ws-01JABCDEF0123456789ABCDEF/rt-01JABCDEF0123456789ABCDEFG
 ```
 
 ### `webbpulse_registry_module`

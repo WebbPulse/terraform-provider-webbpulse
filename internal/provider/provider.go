@@ -214,6 +214,7 @@ func (p *webbpulseProvider) Resources(_ context.Context) []func() resource.Resou
 		NewVariableResource,
 		NewNotificationConfigurationResource,
 		NewRemoteStateSharingResource,
+		NewRunTriggerResource,
 		NewProjectResource,
 		NewRegistryModuleResource,
 		NewRegistryProviderResource,
