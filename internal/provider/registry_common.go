@@ -20,7 +20,7 @@ import (
 )
 
 // StepUpRequiredCode is the stable code a 401 carries when a user session's
-// sign in is too old for a registry connect or delete.
+// sign in is too old for a change that needs a recent one.
 const StepUpRequiredCode = "STEP_UP_REQUIRED"
 
 const registryRepoPattern = `^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$`

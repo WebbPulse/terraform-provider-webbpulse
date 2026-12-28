@@ -63,6 +63,7 @@ type workspaceModel struct {
 	PlanSecretARNs                types.Set    `tfsdk:"plan_secret_arns"`
 	PlanRoleARN                   types.String `tfsdk:"plan_role_arn"`
 	AutoApply                     types.Bool   `tfsdk:"auto_apply"`
+	AutoApplyHoldDestroys         types.Bool   `tfsdk:"auto_apply_hold_destroys"`
 	ProjectID                     types.String `tfsdk:"project_id"`
 	MaxConcurrentSpeculativePlans types.Int64  `tfsdk:"max_concurrent_speculative_plans"`
 	RunAPITokenScopes             types.Set    `tfsdk:"run_api_token_scopes"`
@@ -171,6 +172,18 @@ func (r *workspaceResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 				MarkdownDescription: "Whether a run whose plan has changes applies without a confirmation, like HCP " +
 					"Terraform's auto-apply. Plan only and pull request runs never apply. Changing it needs a token " +
 					"with `admin`. Defaults to `false`.",
+			},
+			"auto_apply_hold_destroys": schema.BoolAttribute{
+				Optional: true,
+				Computed: true,
+				Default:  booldefault.StaticBool(false),
+				MarkdownDescription: "Whether auto-apply leaves a destroy run, or a plan that destroys any resource, for a " +
+					"person to confirm. A replacement counts as a destroy. It does nothing while " +
+					"`auto_apply` is off, and a run that asked for auto-apply itself, as `terraform apply " +
+					"-auto-approve` does, still applies. Changing it needs a token with `admin` or a run " +
+					"token holding the factory grant. Turning it off, or removing it once on, also needs a " +
+					"recent sign in for a person and is refused with `STEP_UP_REQUIRED` without one; a " +
+					"`wpk_` key passes. Defaults to `false`.",
 			},
 			"project_id": schema.StringAttribute{
 				Optional: true,
@@ -393,6 +406,9 @@ func (r *workspaceResource) Create(ctx context.Context, req resource.CreateReque
 	if plan.AutoApply.ValueBool() {
 		body.AutoApply = plan.AutoApply.ValueBoolPointer()
 	}
+	if plan.AutoApplyHoldDestroys.ValueBool() {
+		body.AutoApplyHoldDestroys = plan.AutoApplyHoldDestroys.ValueBoolPointer()
+	}
 	arns, arnDiags := setStrings(ctx, plan.PlanAssumeRoleARNs)
 	resp.Diagnostics.Append(arnDiags...)
 	if resp.Diagnostics.HasError() {
@@ -507,6 +523,7 @@ func (r *workspaceResource) Update(ctx context.Context, req resource.UpdateReque
 		SpeculativePlans:      changedBool(plan.SpeculativeEnabled, state.SpeculativeEnabled),
 		PRPlansIgnoreTriggers: changedBool(plan.PRPlansIgnoreTriggers, state.PRPlansIgnoreTriggers),
 		AutoApply:             changedBool(plan.AutoApply, state.AutoApply),
+		AutoApplyHoldDestroys: changedBool(plan.AutoApplyHoldDestroys, state.AutoApplyHoldDestroys),
 		ProjectID:             changedString(plan.ProjectID, state.ProjectID),
 		MaxConcurrentSpeculativePlans: clearableInt64Patch(
 			plan.MaxConcurrentSpeculativePlans, state.MaxConcurrentSpeculativePlans,

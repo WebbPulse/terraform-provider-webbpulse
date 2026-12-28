@@ -29,6 +29,7 @@ data "webbpulse_workspace" "example" {
 ### Read-Only
 
 - `auto_apply` (Boolean) Whether a run whose plan has changes applies without a confirmation.
+- `auto_apply_hold_destroys` (Boolean) Whether auto-apply leaves a destroy run, or a plan that destroys or replaces any resource, for a person to confirm.
 - `created_at` (String) When the workspace was created.
 - `description` (String) The workspace description.
 - `engine` (String) Which binary runs this workspace.
