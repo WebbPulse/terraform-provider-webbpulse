@@ -78,10 +78,23 @@ func TestHoldDestroysUpdatePatch(t *testing.T) {
 }
 
 // TestHoldDestroysCreate checks a create sends the guard when it is on and
-// omits it when it is off, so an API that predates it still accepts the body.
+// omits it when it is off or unset, and that an unset one follows the response,
+// reading as off from an API that predates it.
 func TestHoldDestroysCreate(t *testing.T) {
-	for _, on := range []bool{true, false} {
-		t.Run(fmt.Sprint(on), func(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		plan     types.Bool
+		sent     bool
+		response *bool
+		want     bool
+	}{
+		{name: "on", plan: types.BoolValue(true), sent: true, response: boolPtr(true), want: true},
+		{name: "off", plan: types.BoolValue(false), response: boolPtr(false)},
+		{name: "unset", plan: types.BoolUnknown(), response: boolPtr(false)},
+		{name: "unset with the API answering on", plan: types.BoolUnknown(), response: boolPtr(true), want: true},
+		{name: "unset on an older API", plan: types.BoolUnknown()},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			ctx := context.Background()
 			r := &workspaceResource{client: contractClient(t, func(w http.ResponseWriter, req *http.Request) {
 				var body map[string]any
@@ -89,18 +102,14 @@ func TestHoldDestroysCreate(t *testing.T) {
 					t.Error(err)
 				}
 				sent, ok := body["auto_apply_hold_destroys"]
-				if ok != on || (on && sent != true) {
-					t.Errorf("auto_apply_hold_destroys sent = %v (present %t), want %t", sent, ok, on)
-				}
-				var response *bool
-				if on {
-					response = boolPtr(true)
+				if ok != tc.sent || (tc.sent && sent != true) {
+					t.Errorf("auto_apply_hold_destroys sent = %v (present %t), want %t", sent, ok, tc.sent)
 				}
 				w.WriteHeader(http.StatusCreated)
-				_ = json.NewEncoder(w).Encode(holdDestroysWorkspace(response))
+				_ = json.NewEncoder(w).Encode(holdDestroysWorkspace(tc.response))
 			})}
 			model := baseWorkspaceModel(t)
-			model.AutoApplyHoldDestroys = types.BoolValue(on)
+			model.AutoApplyHoldDestroys = tc.plan
 			planned := resourceState(t, r, &model)
 			resp := resource.CreateResponse{State: tfsdk.State{Schema: planned.Schema}}
 			r.Create(ctx, resource.CreateRequest{Plan: tfsdk.Plan(planned)}, &resp)
@@ -111,8 +120,8 @@ func TestHoldDestroysCreate(t *testing.T) {
 			if diags := resp.State.Get(ctx, &got); diags.HasError() {
 				t.Fatal(diags)
 			}
-			if !got.AutoApplyHoldDestroys.Equal(types.BoolValue(on)) {
-				t.Errorf("auto_apply_hold_destroys = %v, want %t", got.AutoApplyHoldDestroys, on)
+			if !got.AutoApplyHoldDestroys.Equal(types.BoolValue(tc.want)) {
+				t.Errorf("auto_apply_hold_destroys = %v, want %t", got.AutoApplyHoldDestroys, tc.want)
 			}
 		})
 	}
@@ -175,8 +184,9 @@ func TestHoldDestroysRefusals(t *testing.T) {
 	}
 }
 
-// TestHoldDestroysLifecycle drives the unset default, turning the guard on,
-// import, and its removal through real Terraform plans against the fake API.
+// TestHoldDestroysLifecycle drives an unset guard, one enabled outside
+// Terraform, an explicit turn off and on, import and removal through real
+// Terraform plans against the fake API. Only an explicit false turns it off.
 func TestHoldDestroysLifecycle(t *testing.T) {
 	api := &fakeWorkspaceAPI{workspaces: map[string]map[string]any{}}
 	server := httptest.NewServer(api)
@@ -218,22 +228,43 @@ data "webbpulse_workspace" "test" {
 		)
 	}
 
+	planned := func(action plancheck.ResourceActionType) tfresource.ConfigPlanChecks {
+		return tfresource.ConfigPlanChecks{
+			PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(address, action)},
+		}
+	}
+	enableOutsideTerraform := func() {
+		api.mu.Lock()
+		defer api.mu.Unlock()
+		api.workspaces["ws-fake"][attribute] = true
+	}
+
 	tfresource.UnitTest(t, tfresource.TestCase{
 		ProtoV6ProviderFactories: testAccProtoV6ProviderFactories,
 		Steps: []tfresource.TestStep{
 			{Config: config(""), Check: check("false", nil)},
 			{
-				Config: config("  auto_apply_hold_destroys = false"),
+				PreConfig: enableOutsideTerraform,
+				Config:    config(""),
 				ConfigPlanChecks: tfresource.ConfigPlanChecks{
-					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(address, plancheck.ResourceActionNoop)},
-				},
-			},
-			{
-				Config: config("  auto_apply_hold_destroys = true"),
-				ConfigPlanChecks: tfresource.ConfigPlanChecks{
-					PreApply: []plancheck.PlanCheck{plancheck.ExpectResourceAction(address, plancheck.ResourceActionUpdate)},
+					PreApply: []plancheck.PlanCheck{plancheck.ExpectEmptyPlan()},
 				},
 				Check: check("true", true),
+			},
+			{
+				Config:           config("  description = \"edited\""),
+				ConfigPlanChecks: planned(plancheck.ResourceActionUpdate),
+				Check:            check("true", true),
+			},
+			{
+				Config:           config("  auto_apply_hold_destroys = false"),
+				ConfigPlanChecks: planned(plancheck.ResourceActionUpdate),
+				Check:            check("false", false),
+			},
+			{
+				Config:           config("  auto_apply_hold_destroys = true"),
+				ConfigPlanChecks: planned(plancheck.ResourceActionUpdate),
+				Check:            check("true", true),
 			},
 			{
 				ResourceName:                         address,
@@ -243,7 +274,11 @@ data "webbpulse_workspace" "test" {
 				ImportStateVerifyIdentifierAttribute: "workspace_id",
 				ImportStateVerifyIgnore:              []string{"force_delete"},
 			},
-			{Config: config(""), Check: check("false", false)},
+			{
+				Config:           config(""),
+				ConfigPlanChecks: planned(plancheck.ResourceActionNoop),
+				Check:            check("true", true),
+			},
 		},
 	})
 }

@@ -16,6 +16,7 @@ import (
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/booldefault"
+	"github.com/hashicorp/terraform-plugin-framework/resource/schema/boolplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/listdefault"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/objectplanmodifier"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"
@@ -174,16 +175,17 @@ func (r *workspaceResource) Schema(_ context.Context, _ resource.SchemaRequest, 
 					"with `admin`. Defaults to `false`.",
 			},
 			"auto_apply_hold_destroys": schema.BoolAttribute{
-				Optional: true,
-				Computed: true,
-				Default:  booldefault.StaticBool(false),
+				Optional:      true,
+				Computed:      true,
+				PlanModifiers: []planmodifier.Bool{boolplanmodifier.UseStateForUnknown()},
 				MarkdownDescription: "Whether auto-apply leaves a destroy run, or a plan that destroys any resource, for a " +
 					"person to confirm. A replacement counts as a destroy. It does nothing while " +
 					"`auto_apply` is off, and a run that asked for auto-apply itself, as `terraform apply " +
 					"-auto-approve` does, still applies. Changing it needs a token with `admin` or a run " +
-					"token holding the factory grant. Turning it off, or removing it once on, also needs a " +
-					"recent sign in for a person and is refused with `STEP_UP_REQUIRED` without one; a " +
-					"`wpk_` key passes. Defaults to `false`.",
+					"token holding the factory grant. Turning it off also needs a recent sign in for a " +
+					"person and is refused with `STEP_UP_REQUIRED` without one; a `wpk_` key passes. Unset, " +
+					"the provider leaves the guard as the API holds it, which is off for a new workspace, " +
+					"so removing it does not turn it off; set `false` to do that.",
 			},
 			"project_id": schema.StringAttribute{
 				Optional: true,

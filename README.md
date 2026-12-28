@@ -97,7 +97,7 @@ naming the code.
 Optional: `force_delete` (default `false`), `trigger_patterns` (default `[]`),
 `file_triggers_enabled` (default `true`), `speculative_enabled` (default
 `true`), `plan_assume_role_arns` (default `[]`), `plan_secret_arns` (default
-`[]`), `auto_apply_hold_destroys` (default `false`), `plan_role_arn`,
+`[]`), `auto_apply_hold_destroys`, `plan_role_arn`,
 `project_id` (default `prj-default`), and the `vcs_repo` block.
 
 `project_id` places the workspace in a project. Unset, or `prj-default`, means
@@ -111,11 +111,13 @@ plan that destroys any resource, so a person has to. A replacement counts as a
 destroy. It does nothing while `auto_apply` is off, and a run that asked for
 auto-apply itself, as `terraform apply -auto-approve` does, still applies.
 Changing it needs `admin` or a run token holding the factory grant. Turning it
-off also needs a recent sign in for a person, and removing it from the
-configuration turns it off: a user session that is too old is refused with
-`STEP_UP_REQUIRED`. The provider cannot perform that step-up, so sign in again,
-or use a `wpk_` key, which is exempt. The API has to support the attribute before
-it can be set to `true`. The data source returns it too.
+off also needs a recent sign in for a person: a user session that is too old is
+refused with `STEP_UP_REQUIRED`. The provider cannot perform that step-up, so
+sign in again, or use a `wpk_` key, which is exempt. Unset, the provider leaves
+the guard as the API holds it, so one turned on in the web UI stays on, and
+removing the attribute does not turn it off; set `false` to do that. The API has
+to support the attribute before it can be set to `true`. The data source returns
+it too.
 
 ### `webbpulse_project`
 
