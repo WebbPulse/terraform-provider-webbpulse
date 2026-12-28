@@ -71,6 +71,7 @@ func baseWorkspaceModel(t *testing.T) workspaceModel {
 		SpeculativeEnabled:    types.BoolValue(true),
 		PRPlansIgnoreTriggers: types.BoolValue(false),
 		AutoApply:             types.BoolValue(false),
+		AutoApplyHoldDestroys: types.BoolValue(false),
 	}
 }
 

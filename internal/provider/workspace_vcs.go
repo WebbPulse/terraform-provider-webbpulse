@@ -138,7 +138,8 @@ func changedBool(plan, state types.Bool) *bool {
 }
 
 // workspaceWriteDiagnostic explains a refused create or update, pointing a
-// repository the GitHub App cannot see at vcs_repo.identifier.
+// repository the GitHub App cannot see at vcs_repo.identifier and naming the
+// remedy for a user session whose sign in is too old.
 func workspaceWriteDiagnostic(summary string, err error) diag.Diagnostic {
 	identifier := path.Root("vcs_repo").AtName("identifier")
 	switch client.ErrorCode(err) {
@@ -165,6 +166,12 @@ func workspaceWriteDiagnostic(summary string, err error) diag.Diagnostic {
 			client.ProjectNotFoundCode+": project_id names no project in this environment. Create it with "+
 				"a webbpulse_project resource and reference its id, or leave project_id unset for the "+
 				"default project. "+err.Error(),
+		)
+	case StepUpRequiredCode:
+		return diag.NewErrorDiagnostic(
+			summary,
+			StepUpRequiredCode+": this change needs a recent sign in, which the provider cannot perform. Sign "+
+				"in again and retry with the new token, or use a wpk_ key, which is exempt. "+err.Error(),
 		)
 	}
 	return apiDiagnostic(summary, err)

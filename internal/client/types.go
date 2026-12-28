@@ -39,6 +39,7 @@ type Workspace struct {
 	PlanSecretARNs                []string     `json:"plan_secret_arns"`
 	PlanRoleARN                   *string      `json:"plan_role_arn"`
 	AutoApply                     *bool        `json:"auto_apply"`
+	AutoApplyHoldDestroys         *bool        `json:"auto_apply_hold_destroys"`
 	ProjectID                     string       `json:"project_id"`
 	MaxConcurrentSpeculativePlans *int64       `json:"max_concurrent_speculative_plans"`
 	RunAPITokenScopes             []string     `json:"run_api_token_scopes"`
@@ -62,6 +63,7 @@ type WorkspaceCreate struct {
 	PlanSecretARNs                []string `json:"plan_secret_arns,omitempty"`
 	PlanRoleARN                   *string  `json:"plan_role_arn,omitempty"`
 	AutoApply                     *bool    `json:"auto_apply,omitempty"`
+	AutoApplyHoldDestroys         *bool    `json:"auto_apply_hold_destroys,omitempty"`
 	ProjectID                     string   `json:"project_id,omitempty"`
 	MaxConcurrentSpeculativePlans *int64   `json:"max_concurrent_speculative_plans,omitempty"`
 }
@@ -84,6 +86,7 @@ type WorkspaceUpdate struct {
 	PlanSecretARNs                *[]string `json:"plan_secret_arns,omitempty"`
 	PlanRoleARN                   **string  `json:"plan_role_arn,omitempty"`
 	AutoApply                     *bool     `json:"auto_apply,omitempty"`
+	AutoApplyHoldDestroys         *bool     `json:"auto_apply_hold_destroys,omitempty"`
 	ProjectID                     *string   `json:"project_id,omitempty"`
 	MaxConcurrentSpeculativePlans **int64   `json:"max_concurrent_speculative_plans,omitempty"`
 	RunAPITokenScopes             *[]string `json:"run_api_token_scopes,omitempty"`

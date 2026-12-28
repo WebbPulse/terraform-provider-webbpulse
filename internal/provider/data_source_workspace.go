@@ -41,6 +41,7 @@ type workspaceDataModel struct {
 	FileTriggersEnabled           types.Bool   `tfsdk:"file_triggers_enabled"`
 	SpeculativeEnabled            types.Bool   `tfsdk:"speculative_enabled"`
 	AutoApply                     types.Bool   `tfsdk:"auto_apply"`
+	AutoApplyHoldDestroys         types.Bool   `tfsdk:"auto_apply_hold_destroys"`
 	PlanAssumeRoleARNs            types.Set    `tfsdk:"plan_assume_role_arns"`
 	PlanSecretARNs                types.Set    `tfsdk:"plan_secret_arns"`
 	PlanRoleARN                   types.String `tfsdk:"plan_role_arn"`
@@ -68,6 +69,7 @@ func workspaceDataFrom(m workspaceModel) *workspaceDataModel {
 		FileTriggersEnabled:           m.FileTriggersEnabled,
 		SpeculativeEnabled:            m.SpeculativeEnabled,
 		AutoApply:                     m.AutoApply,
+		AutoApplyHoldDestroys:         m.AutoApplyHoldDestroys,
 		PlanAssumeRoleARNs:            m.PlanAssumeRoleARNs,
 		PlanSecretARNs:                m.PlanSecretARNs,
 		PlanRoleARN:                   m.PlanRoleARN,
@@ -129,6 +131,11 @@ func (d *workspaceDataSource) Schema(_ context.Context, _ datasource.SchemaReque
 			"auto_apply": schema.BoolAttribute{
 				Computed:            true,
 				MarkdownDescription: "Whether a run whose plan has changes applies without a confirmation.",
+			},
+			"auto_apply_hold_destroys": schema.BoolAttribute{
+				Computed: true,
+				MarkdownDescription: "Whether auto-apply leaves a destroy run, or a plan that destroys or replaces any " +
+					"resource, for a person to confirm.",
 			},
 			"project_id": schema.StringAttribute{
 				Computed:            true,

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+- `webbpulse_workspace` gains the optional `auto_apply_hold_destroys`, on the
+  resource and the data source. With it on, `auto_apply` leaves a destroy run, or
+  a plan that destroys or replaces any resource, for a person to confirm. Unset,
+  the provider leaves the guard as the API holds it, so set `false` to turn it
+  off. That needs a recent sign in for a person; a `wpk_` key is exempt.
+- A workspace create or update refused with `STEP_UP_REQUIRED` now says how to
+  proceed.
+
 ## 0.5.0
 
 - `webbpulse_variable` gains the write-only `value_wo` argument and its
