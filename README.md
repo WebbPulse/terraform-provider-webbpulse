@@ -1,30 +1,43 @@
 # terraform-provider-webbpulse
 
-Terraform provider for the WebbPulse Terraform control plane. It manages
-projects, workspaces with their variables, run notifications and run triggers, private
-registry modules and providers, and reads a workspace's run role check. Per
-resource reference lives in `docs/`, generated with `tfplugindocs generate` from the
-schema and `examples/`.
+Terraform provider for [WebbPulse Terraform](https://github.com/WebbPulse/WebbPulse-Terraform),
+a self-hosted Terraform control plane. It is for teams that run that control plane and
+want its setup in code, the way the `tfe` provider does for HCP Terraform.
 
-Built on the HashiCorp Terraform Plugin Framework v1.19.0, protocol 6.
+It manages projects, workspaces with their variables, output sharing between
+workspaces, run notifications, run triggers, and private registry modules and
+providers. It reads the same objects, another workspace's outputs, and a workspace's
+run role check.
+
+The provider only talks to a WebbPulse Terraform control plane, and you need a token
+for one. WebbPulse uses it to manage its own workspaces. It is before 1.0, so a minor
+version can change behavior; [CHANGELOG.md](CHANGELOG.md) and the GitHub releases list
+the changes.
+
+The reference for each resource is in [`docs/`](docs/index.md), generated with
+`tfplugindocs generate` from the schema and `examples/`. The provider is built on the
+HashiCorp Terraform Plugin Framework, protocol 6.
 
 ## Install
 
-Prereleases publish to the staging registry. Log in once with
-`terraform login staging.terraform.webbpulse.com` (or set
-`TF_TOKEN_staging_terraform_webbpulse_com` to a `wpk_` key with
-`registry:read`), then:
+Stable versions publish to the production registry and prereleases to the staging one.
+Both need a login: run `terraform login terraform.webbpulse.com`, or set
+`TF_TOKEN_terraform_webbpulse_com` to a `wpk_` key with `registry:read`. Then:
 
 ```hcl
 terraform {
   required_providers {
     webbpulse = {
-      source  = "staging.terraform.webbpulse.com/WebbPulse/webbpulse"
-      version = "0.2.0-rc.5"
+      source  = "terraform.webbpulse.com/WebbPulse/webbpulse"
+      version = "~> 0.5.0"
     }
   }
 }
 ```
+
+For a prerelease, log in to `staging.terraform.webbpulse.com` instead, use
+`staging.terraform.webbpulse.com/WebbPulse/webbpulse` as the source, and pin the exact
+version, such as `0.2.0-rc.13`.
 
 For a local build, use `go build -o "$(go env GOPATH)/bin/terraform-provider-webbpulse"`
 and a `dev_overrides` block for `WebbPulse/webbpulse` in `~/.terraformrc`.
@@ -33,7 +46,7 @@ and a `dev_overrides` block for `WebbPulse/webbpulse` in `~/.terraformrc`.
 
 ```hcl
 provider "webbpulse" {
-  host  = "https://api.staging.terraform.webbpulse.com"
+  host  = "https://api.terraform.webbpulse.com"
   token = var.webbpulse_token
 }
 ```
@@ -70,7 +83,8 @@ in memory only: it is not written to state, plan output or logs.
 
 ### `webbpulse_workspace`
 
-Creates, reads, updates and deletes one workspace. Imports by workspace id.
+Creates, reads, updates and deletes one workspace. Imports by workspace id. `name`
+and `engine_version` are required.
 
 The name is not editable, so changing it replaces the workspace. `run_role_arn`
 is optional on create on purpose: the role's trust policy names the workspace
@@ -94,11 +108,22 @@ that check: a workspace with an unfinished run is refused with
 `WORKSPACE_HAS_ACTIVE_RUN` either way. Both refusals surface as diagnostics
 naming the code.
 
-Optional: `force_delete` (default `false`), `trigger_patterns` (default `[]`),
-`file_triggers_enabled` (default `true`), `speculative_enabled` (default
-`true`), `plan_assume_role_arns` (default `[]`), `plan_secret_arns` (default
-`[]`), `plan_role_arn`, `project_id` (default `prj-default`), and the
-`vcs_repo` block.
+Optional:
+
+| Argument | Default | Effect |
+| --- | --- | --- |
+| `description` | | A description for the workspace. |
+| `engine` | `terraform` | `terraform` or `tofu`. |
+| `working_directory` | | The directory the engine runs in. |
+| `auto_apply` | `false` | Apply a run that has changes without a confirmation. Plan only and pull request runs never apply. Changing it needs `admin`. |
+| `file_triggers_enabled`, `trigger_patterns`, `speculative_enabled`, `vcs_repo` | `true`, `[]`, `true`, none | See [VCS connection](#vcs-connection). |
+| `pr_plans_ignore_triggers` | `false` | Plan every pull request into the tracked branch, whatever it changed, so a required check always reflects a real plan. Pushes still follow the triggers. |
+| `max_concurrent_speculative_plans` | no limit | How many plan only runs may execute at once, 1 to 50. Runs that can apply never wait on it. |
+| `run_role_arn` | | The role the runner assumes. |
+| `plan_role_arn`, `plan_assume_role_arns`, `plan_secret_arns` | none | What a plan session may use; described below. |
+| `run_api_token_scopes` | left as the API holds it | The scopes a run's own API token gets, such as `["workspaces:read"]`. Most changes need `admin`. |
+| `project_id` | `prj-default` | The project the workspace sits in. |
+| `force_delete` | `false` | Delete even while state tracks resources. |
 
 `project_id` places the workspace in a project. Unset, or `prj-default`, means
 the default project, so existing workspaces plan no change. Changing it moves
@@ -106,33 +131,16 @@ the workspace in place, and a project that does not exist is refused with a 422
 carrying `PROJECT_NOT_FOUND`, surfaced on `project_id`. A create in the default
 project leaves `project_id` out of the request.
 
-### `webbpulse_project`
-
-Creates, reads, updates and deletes one project, like `tfe_project`. Imports by
-project id. `name` (up to 40 letters, digits, single spaces, hyphens and
-underscores) renames in place and is unique ignoring case, so a taken name is a
-409 carrying `PROJECT_NAME_TAKEN`; `Default Project` is reserved. `description`
-(up to 256 characters) defaults to empty, and removing it clears it.
-`workspace_count` is computed.
-
-A project is deleted only once it is empty: a destroy while it still holds
-workspaces is a 409 carrying `PROJECT_NOT_EMPTY`, and nothing is moved for you.
-The default project, `prj-default`, is built in, so importing it is refused
-and an edit or a delete of it is a 409 carrying `DEFAULT_PROJECT_READ_ONLY`.
-Read it with the data source instead.
-
-```sh
-terraform import webbpulse_project.platform prj-01JABCDEF0123456789ABCDEFG
-```
-
-`plan_assume_role_arns` is a set of exact IAM role ARNs a plan session may
-assume beside its read only access, such as a Route 53 reader role in another
-account; an apply is not limited by it. The validators mirror the API: at most
-25 ARNs, each up to 120 characters and of the form
-`arn:aws:iam::<12 digit account id>:role/<name>`, with no wildcards. The real
-limit is the plan's session policy size, which the API checks on apply. It updates
-in place and the PATCH replaces the whole list. Removing it or setting `[]`
-sends an explicit null, which clears it. The data source returns it too.
+`plan_assume_role_arns` is a set of IAM role ARNs a plan session may assume beside
+its read only access, such as a Route 53 reader role in another account; an apply
+is not limited by it. The validators mirror the API: at most 25 ARNs, each up to
+120 characters and of the form `arn:aws:iam::<12 digit account id or *>:role/<name>`.
+The account may be `*`, to name one role in every account, which the API bounds to
+the organization with an `aws:ResourceOrgID` condition. The role name and path take
+no wildcards. The real limit is the plan's session policy size, which the API
+checks on apply. It updates in place and the PATCH replaces the whole list. Removing
+it or setting `[]` sends an explicit null, which clears it. The data source returns
+it too.
 
 `plan_secret_arns` is a set of Secrets Manager ARN patterns whose values a plan
 session may read. When it is empty, a confirmable plan may read any secret and a
@@ -216,6 +224,25 @@ error on `vcs_repo.identifier` telling you to install the App on the
 repository. A `GITHUB_UNAVAILABLE` error means the API could not reach GitHub
 and the apply can be retried.
 
+### `webbpulse_project`
+
+Creates, reads, updates and deletes one project, like `tfe_project`. Imports by
+project id. `name` (up to 40 letters, digits, single spaces, hyphens and
+underscores) renames in place and is unique ignoring case, so a taken name is a
+409 carrying `PROJECT_NAME_TAKEN`; `Default Project` is reserved. `description`
+(up to 256 characters) defaults to empty, and removing it clears it.
+`workspace_count` is computed.
+
+A project is deleted only once it is empty: a destroy while it still holds
+workspaces is a 409 carrying `PROJECT_NOT_EMPTY`, and nothing is moved for you.
+The default project, `prj-default`, is built in, so importing it is refused
+and an edit or a delete of it is a 409 carrying `DEFAULT_PROJECT_READ_ONLY`.
+Read it with the data source instead.
+
+```sh
+terraform import webbpulse_project.platform prj-01JABCDEF0123456789ABCDEFG
+```
+
 ### `webbpulse_variable`
 
 Creates, reads, updates and deletes one variable. Imports by
@@ -239,11 +266,43 @@ sensitive value changed outside Terraform cannot be detected, and a sensitive
 variable cannot be imported, so the import is refused with an explanation
 rather than silently producing an empty value.
 
-Terraform still stores the configured value in state. The sensitive marker hides
-normal CLI output; it does not encrypt state. Protect the state backend accordingly.
+Terraform still stores `value` in state. The sensitive marker hides normal CLI
+output; it does not encrypt state. Protect the state backend accordingly, or use
+the write-only form.
+
+`value_wo` with `value_wo_version` sets the value without it landing in this
+resource's plan or state. It needs Terraform 1.11 or later, and exactly one of
+`value` and `value_wo` must be set. Terraform cannot see a change to a write-only
+value, so change `value_wo_version` to send a new one. Feed it from an ephemeral
+variable or resource, because Terraform records an ordinary input variable in a
+saved plan file:
+
+```hcl
+resource "webbpulse_variable" "api_token" {
+  workspace_id     = webbpulse_workspace.example.workspace_id
+  key              = "API_TOKEN"
+  category         = "env"
+  sensitive        = true
+  value_wo         = var.api_token
+  value_wo_version = 1
+}
+```
 
 ```sh
 terraform import webbpulse_variable.example ws-01JABCDEF0123456789ABCDEF/region
+```
+
+### `webbpulse_workspace_remote_state_sharing`
+
+Sets which workspaces' runs may read one workspace's non-sensitive outputs through
+the `webbpulse_workspace_outputs` data source, like remote state sharing on HCP
+Terraform. List up to 100 workspaces in `remote_state_consumer_ids`, or set
+`global_remote_state = true` to share with every workspace. A workspace always
+shares with itself. Keep one of these per workspace; destroying it stops the
+sharing. Imports by workspace id.
+
+```sh
+terraform import webbpulse_workspace_remote_state_sharing.network ws-01JABCDEF0123456789ABCDEF
 ```
 
 ### `webbpulse_notification_configuration`
@@ -327,8 +386,8 @@ Connecting and deleting are step-up gated for a user session, which surfaces as
 ## Data sources
 
 - `webbpulse_workspace` reads one workspace by `workspace_id` or by `name`.
-  Exactly one of the two is set. The API has no name lookup route, so a lookup
-  by name lists every workspace and filters in the provider. It returns the
+  Exactly one of the two is set. A lookup by name lists every workspace and
+  filters in the provider. It returns the
   same attributes as the resource, with `vcs_repo` as a computed object that is
   null when no repository is connected.
 - `webbpulse_project` reads one project by `name`, ignoring case, and returns
@@ -336,8 +395,12 @@ Connecting and deleting are step-up gated for a user session, which surfaces as
   default project answers to `Default Project`, with `id` `prj-default` and null
   timestamps. Like the workspace lookup, it lists every project and filters in
   the provider.
-- `webbpulse_workspaces` returns every workspace's `ids` and `names`. The API
-  takes no filters on its listing route.
+- `webbpulse_workspaces` returns every workspace's `ids` and `names`. It takes no
+  filters.
+- `webbpulse_workspace_outputs` returns the non-sensitive outputs of another
+  workspace's current state in `values`, like `tfe_outputs`. Sensitive outputs are
+  listed by name only, in `sensitive_output_names`. Inside a run, the other
+  workspace has to share its outputs with the run's workspace.
 - `webbpulse_registry_module` and `webbpulse_registry_provider` read one
   registry entry by address and return its repository, `published_versions`
   and every version with its status, error, tag or release and commit sha;
@@ -374,11 +437,10 @@ naming `run_role_arn`.
 ## Errors
 
 The client keeps the API's own error envelope. A 404 on a resource read removes
-the resource from state, so a workspace, variable or notification configuration deleted outside
-Terraform is
-planned for re-creation; every other status becomes a diagnostic carrying the API's
-`message`, its `error_code` and the request id, so a failure can be traced back
-to one request in the control plane's logs.
+the resource from state, so a workspace, variable or notification configuration
+deleted outside Terraform is planned for re-creation; every other status becomes a
+diagnostic carrying the API's `message`, its `error_code` and the request id, so a
+failure can be traced back to one request in the control plane's logs.
 Unstructured response bodies and validation detail payloads are not copied into
 diagnostics because they can contain submitted values.
 
@@ -389,12 +451,18 @@ go build ./...
 go vet ./...
 gofmt -l .
 go test ./...
+golangci-lint run
 ```
+
+CI runs these on every pull request, with the race detector on, and also checks that
+`go mod tidy` leaves no diff. `go.mod` names the Go version. The code is in
+`internal/provider` (resources and data sources) and `internal/client` (the API
+client).
 
 Acceptance tests are guarded by `TF_ACC` and skip unless `WEBBPULSE_TF_HOST`
 and `WEBBPULSE_TF_TOKEN` are both set. The provider under test reads the gate
-value from `WEBBPULSE_TF_ORIGIN_VERIFY` like any configuration. `WEBBPULSE_TF_ACC_VCS_REPO` (an `owner/name` the
-App is installed on) enables the workspace VCS and registry module tests, and
+value from `WEBBPULSE_TF_ORIGIN_VERIFY` like any configuration.
+`WEBBPULSE_TF_ACC_VCS_REPO` (an `owner/name` the App is installed on) enables the workspace VCS and registry module tests, and
 `WEBBPULSE_TF_ACC_REGISTRY_PROVIDER` (`namespace/type` of an existing provider)
 enables the registry provider test, which reads and imports without persisting.
 
@@ -532,19 +600,21 @@ gpg --verify terraform-provider-webbpulse_<version>_SHA256SUMS.sig \
 
 ## Backlog
 
-- An `origin_verify_ssm_parameter` attribute that reads the gate value from SSM
-  through the AWS SDK default chain, if the Platform factory wants the provider
-  to resolve it rather than its pipeline.
 - No runs resource or data source. `POST /workspaces/{id}/config-versions`
   exists, but the runs domain is not wrapped here yet, so a run cannot be
   queued from Terraform.
 - No live create in the registry provider acceptance test: the only
   `terraform-provider-<type>` repository the staging App sees is this one,
   already connected.
-- No filters, pagination or name lookup on `GET /workspaces`, so
-  `webbpulse_workspaces` returns everything and a lookup by name filters client
-  side. That is fine at the current scale and will not stay fine.
+- `GET /workspaces` takes `project_id`, `search` and `sort`, but the provider uses
+  none of them: `webbpulse_workspaces` returns everything and a lookup by name
+  filters client side. That is fine at the current scale and will not stay fine.
 - No bulk variable write, so a workspace with many variables makes one request
   per variable.
 - No ETag or version on a workspace, so an update cannot be made conditional
   and a concurrent edit is last write wins.
+
+## License
+
+[PolyForm Strict License 1.0.0](LICENSE). The source is public to read and may be used
+for noncommercial purposes; changes and redistribution are not permitted.
